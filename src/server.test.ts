@@ -32,6 +32,7 @@ vi.mock("./lib/trafikverket-client.js", () => {
         listWeatherStations: vi.fn(),
         getCameras: vi.fn(),
         getWeatherObservations: vi.fn(),
+        getTrafficSituations: vi.fn(),
         formatWeatherStation: vi.fn(),
       };
     }),
@@ -98,6 +99,27 @@ describe("Server", () => {
         .optional()
         .default(10)
         .describe("Maximum number of observations to return (default: 10)"),
+    });
+
+    const GetTrafficSituationsSchema = z.object({
+      roadNumber: z
+        .string()
+        .optional()
+        .describe("Road number to filter (e.g., 'E4', '45')"),
+      county: z
+        .number()
+        .int()
+        .min(0)
+        .max(25)
+        .optional()
+        .describe("County number (1-25) to filter"),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .default(50)
+        .describe("Maximum number of situations to return (default: 50)"),
     });
 
     describe("GetWeatherStationSchema", () => {
@@ -205,6 +227,65 @@ describe("Server", () => {
         expect(() => GetWeatherObservationsSchema.parse(input)).toThrow();
       });
     });
+
+    describe("GetTrafficSituationsSchema", () => {
+      it("should validate with no filters", () => {
+        const input = {};
+        expect(() => GetTrafficSituationsSchema.parse(input)).not.toThrow();
+      });
+
+      it("should validate with road number filter", () => {
+        const input = { roadNumber: "E4" };
+        expect(() => GetTrafficSituationsSchema.parse(input)).not.toThrow();
+      });
+
+      it("should validate with county filter", () => {
+        const input = { county: 1 };
+        expect(() => GetTrafficSituationsSchema.parse(input)).not.toThrow();
+      });
+
+      it("should validate with both filters", () => {
+        const input = { roadNumber: "E4", county: 1 };
+        const parsed = GetTrafficSituationsSchema.parse(input);
+        expect(parsed.roadNumber).toBe("E4");
+        expect(parsed.county).toBe(1);
+      });
+
+      it("should reject county less than 0", () => {
+        const input = { county: -1 };
+        expect(() => GetTrafficSituationsSchema.parse(input)).toThrow();
+      });
+
+      it("should reject county greater than 25", () => {
+        const input = { county: 26 };
+        expect(() => GetTrafficSituationsSchema.parse(input)).toThrow();
+      });
+
+      it("should use default limit when not provided", () => {
+        const input = {};
+        const parsed = GetTrafficSituationsSchema.parse(input);
+        expect(parsed.limit).toBe(50);
+      });
+
+      it("should accept custom limit", () => {
+        const input = { limit: 100 };
+        const parsed = GetTrafficSituationsSchema.parse(input);
+        expect(parsed.limit).toBe(100);
+      });
+
+      it("should reject limit less than 1", () => {
+        const input = { limit: 0 };
+        expect(() => GetTrafficSituationsSchema.parse(input)).toThrow();
+      });
+
+      it("should accept county at boundaries", () => {
+        const validCounties = [0, 1, 25];
+        for (const county of validCounties) {
+          const input = { county };
+          expect(() => GetTrafficSituationsSchema.parse(input)).not.toThrow();
+        }
+      });
+    });
   });
 
   describe("Tool definitions", () => {
@@ -229,10 +310,15 @@ describe("Server", () => {
         description: "Get historical weather observations for a specific measurement point",
         inputSchema: { type: "object" },
       },
+      {
+        name: "get_traffic_situations",
+        description: "Get current traffic situations including accidents, roadwork, closures, and incidents in Sweden",
+        inputSchema: { type: "object" },
+      },
     ];
 
-    it("should have 4 tools defined", () => {
-      expect(TOOLS.length).toBe(4);
+    it("should have 5 tools defined", () => {
+      expect(TOOLS.length).toBe(5);
     });
 
     it("should have get_weather_station tool", () => {
@@ -257,6 +343,12 @@ describe("Server", () => {
       const tool = TOOLS.find((t) => t.name === "get_weather_observations");
       expect(tool).toBeDefined();
       expect(tool?.description).toContain("historical");
+    });
+
+    it("should have get_traffic_situations tool", () => {
+      const tool = TOOLS.find((t) => t.name === "get_traffic_situations");
+      expect(tool).toBeDefined();
+      expect(tool?.description).toContain("traffic situations");
     });
   });
 

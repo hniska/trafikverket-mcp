@@ -347,4 +347,65 @@ describe("XMLRequestBuilder", () => {
       expect(xml).toContain('orderby="Name"');
     });
   });
+
+  describe("buildSituationRequest", () => {
+    it("should build situation request without filters", () => {
+      const xml = builder.buildSituationRequest();
+
+      expect(xml).toContain('objecttype="Situation"');
+      expect(xml).toContain('schemaversion="1.5"');
+      expect(xml).toContain('limit="50"');
+    });
+
+    it("should build situation request with road number filter", () => {
+      const xml = builder.buildSituationRequest("E4");
+
+      expect(xml).toContain('EQ name="RoadNumber" value="E4"');
+    });
+
+    it("should build situation request with county filter", () => {
+      const xml = builder.buildSituationRequest(undefined, 1);
+
+      expect(xml).toContain('EQ name="CountyNo" value="1"');
+    });
+
+    it("should build situation request with both road number and county filters", () => {
+      const xml = builder.buildSituationRequest("45", 14);
+
+      expect(xml).toContain('EQ name="RoadNumber" value="45"');
+      expect(xml).toContain('EQ name="CountyNo" value="14"');
+    });
+
+    it("should always include Deleted=false filter", () => {
+      const xml = builder.buildSituationRequest();
+
+      expect(xml).toContain('EQ name="Deleted" value="false"');
+    });
+
+    it("should include all situation fields", () => {
+      const xml = builder.buildSituationRequest();
+
+      expect(xml).toContain("<INCLUDE>Id</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deleted</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deviation.Id</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deviation.Header</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deviation.Message</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deviation.Severity</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Geometry.WGS84</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>RoadNumber</INCLUDE>");
+    });
+
+    it("should respect custom limit parameter", () => {
+      const xml = builder.buildSituationRequest(undefined, undefined, 100);
+
+      expect(xml).toContain('limit="100"');
+    });
+
+    it("should wrap multiple filters in AND", () => {
+      const xml = builder.buildSituationRequest("E4", 1);
+
+      expect(xml).toContain("<AND>");
+      expect(xml).toContain("</AND>");
+    });
+  });
 });

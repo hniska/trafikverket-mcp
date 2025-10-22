@@ -11,6 +11,10 @@ import type {
   Camera,
   WeatherStationInfo,
   CameraInfo,
+  Situation,
+  SituationInfo,
+  TrafficFlow,
+  TrafficFlowInfo,
 } from "../types/trafikverket.js";
 
 export class TrafikverketAPIError extends Error {
@@ -205,6 +209,81 @@ export class XMLResponseParser {
       status: camera.Status,
       type: camera.Type,
       modifiedTime: camera.ModifiedTime,
+    };
+  }
+
+  /**
+   * Parse Situation response
+   */
+  parseSituations(xmlResponse: string): Situation[] {
+    const response = this.parse<"Situation">(xmlResponse);
+    const result = response.RESPONSE?.RESULT;
+
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    if ("Situation" in result) {
+      const situations = result.Situation;
+      return Array.isArray(situations) ? situations : situations ? [situations] : [];
+    }
+
+    return [];
+  }
+
+  /**
+   * Transform Situation to simplified SituationInfo
+   */
+  transformToSituationInfo(situation: Situation): SituationInfo[] {
+    const deviations = situation.Deviation || [];
+
+    // Each deviation becomes a separate SituationInfo
+    return deviations.map((dev) => ({
+      id: situation.Id || "",
+      header: dev.Header || "No information",
+      message: dev.Message,
+      type: dev.MessageType || "Annat",
+      severity: dev.Severity,
+      roadNumber: situation.RoadNumber,
+      location: dev.LocationDescriptor,
+      startTime: dev.StartTime,
+      endTime: dev.EndTime,
+      coordinates: situation.Geometry?.WGS84,
+    }));
+  }
+
+  /**
+   * Parse TrafficFlow response
+   */
+  parseTrafficFlows(xmlResponse: string): TrafficFlow[] {
+    const response = this.parse<"TrafficFlow">(xmlResponse);
+    const result = response.RESPONSE?.RESULT;
+
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    if ("TrafficFlow" in result) {
+      const flows = result.TrafficFlow;
+      return Array.isArray(flows) ? flows : flows ? [flows] : [];
+    }
+
+    return [];
+  }
+
+  /**
+   * Transform TrafficFlow to simplified TrafficFlowInfo
+   */
+  transformToTrafficFlowInfo(flow: TrafficFlow): TrafficFlowInfo {
+    return {
+      id: flow.Id || "",
+      siteId: flow.SiteId,
+      measurementTime: flow.MeasurementTime,
+      vehicleFlowRate: flow.VehicleFlowRate,
+      averageSpeed: flow.AverageVehicleSpeed,
+      vehicleType: flow.VehicleType,
+      lane: flow.SpecificLane,
+      measurementSide: flow.MeasurementSide,
     };
   }
 

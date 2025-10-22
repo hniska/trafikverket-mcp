@@ -60,6 +60,37 @@ const GetWeatherObservationsSchema = z.object({
     .describe("Maximum number of observations to return (default: 10)"),
 });
 
+const GetTrafficSituationsSchema = z.object({
+  roadNumber: z
+    .string()
+    .optional()
+    .describe("Road number to filter (e.g., 'E4', '45')"),
+  county: z
+    .number()
+    .int()
+    .min(0)
+    .max(25)
+    .optional()
+    .describe("County number (1-25) to filter"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(50)
+    .describe("Maximum number of situations to return (default: 50)"),
+});
+
+const GetTrafficFlowSchema = z.object({
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(50)
+    .describe("Maximum number of traffic flow measurements to return (default: 50)"),
+});
+
 // Tool definitions
 const TOOLS: Tool[] = [
   {
@@ -144,6 +175,47 @@ const TOOLS: Tool[] = [
         },
       },
       required: ["measurepointId"],
+    },
+  },
+  {
+    name: "get_traffic_situations",
+    description:
+      "Get current traffic situations including accidents, roadwork, closures, and incidents in Sweden. " +
+      "Returns active traffic disturbances with severity levels, locations, and time information. " +
+      "Can be filtered by road number or county.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        roadNumber: {
+          type: "string",
+          description: "Optional road number (e.g., 'E4', '45', 'E20')",
+        },
+        county: {
+          type: "number",
+          description: "Optional county number (1=Stockholm, 14=Västra Götaland, etc.)",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of situations to return (default: 50)",
+          minimum: 1,
+        },
+      },
+    },
+  },
+  {
+    name: "get_traffic_flow",
+    description:
+      "Get real-time traffic flow data including vehicle counts and average speeds at measurement points. " +
+      "Returns current traffic density and speed information from monitoring sites across Sweden.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: {
+          type: "number",
+          description: "Maximum number of traffic flow measurements to return (default: 50)",
+          minimum: 1,
+        },
+      },
     },
   },
 ];
@@ -333,6 +405,72 @@ export async function startServer(transport: StdioServerTransport) {
                 text: lines.join("\n"),
               },
             ],
+          };
+        }
+
+        case "get_traffic_situations": {
+          const { roadNumber, county, limit } = GetTrafficSituationsSchema.parse(args);
+          const situations = await client.getTrafficSituations(roadNumber, county, limit);
+
+          if (situations.length === 0) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: "No active traffic situations found",
+                },
+              ],
+            };
+          }
+
+          const lines = [`Found ${situations.length} traffic situation(s):`, ""];
+
+          for (const s of situations) {
+            const severity = s.severity ? `[Severity ${s.severity}/5]` : "";
+            lines.push(`${severity} ${s.header}`);
+            if (s.roadNumber) lines.push(`  Road: ${s.roadNumber}`);
+            if (s.location) lines.push(`  Location: ${s.location}`);
+            if (s.message) lines.push(`  ${s.message}`);
+            if (s.startTime) lines.push(`  Start: ${s.startTime}`);
+            if (s.endTime) lines.push(`  End: ${s.endTime}`);
+            lines.push("");
+          }
+
+          return {
+            content: [{ type: "text", text: lines.join("\n") }],
+          };
+        }
+
+        case "get_traffic_flow": {
+          const { limit } = GetTrafficFlowSchema.parse(args);
+          const flows = await client.getTrafficFlow(limit);
+
+          if (flows.length === 0) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: "No traffic flow data available",
+                },
+              ],
+            };
+          }
+
+          const lines = [`Found ${flows.length} traffic flow measurement(s):`, ""];
+
+          for (const f of flows) {
+            lines.push(`Site ID: ${f.siteId || "Unknown"}`);
+            if (f.measurementTime) lines.push(`  Time: ${f.measurementTime}`);
+            if (f.averageSpeed !== undefined) lines.push(`  Average Speed: ${f.averageSpeed.toFixed(1)} km/h`);
+            if (f.vehicleFlowRate !== undefined) lines.push(`  Vehicle Flow: ${f.vehicleFlowRate} vehicles/hour`);
+            if (f.vehicleType) lines.push(`  Vehicle Type: ${f.vehicleType}`);
+            if (f.lane !== undefined) lines.push(`  Lane: ${f.lane}`);
+            if (f.measurementSide) lines.push(`  Measurement Side: ${f.measurementSide}`);
+            lines.push("");
+          }
+
+          return {
+            content: [{ type: "text", text: lines.join("\n") }],
           };
         }
 

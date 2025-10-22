@@ -5,7 +5,7 @@
 
 import { XMLRequestBuilder } from "./xml-builder.js";
 import { XMLResponseParser, TrafikverketAPIError } from "./xml-parser.js";
-import type { WeatherStationInfo, CameraInfo } from "../types/trafikverket.js";
+import type { WeatherStationInfo, CameraInfo, SituationInfo, TrafficFlowInfo } from "../types/trafikverket.js";
 
 const TRAFIKVERKET_API_URL = "https://api.trafikinfo.trafikverket.se/v2/data.xml";
 
@@ -200,6 +200,35 @@ export class TrafikverketClient {
     const cameras = this.xmlParser.parseCameras(xmlResponse);
 
     return cameras.map((camera) => this.xmlParser.transformToCameraInfo(camera));
+  }
+
+  /**
+   * Get traffic situations (accidents, closures, disturbances)
+   */
+  async getTrafficSituations(
+    roadNumber?: string,
+    county?: number,
+    limit = 50,
+  ): Promise<SituationInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildSituationRequest(roadNumber, county, limit);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const situations = this.xmlParser.parseSituations(xmlResponse);
+
+    // Flatten all deviations from all situations
+    return situations.flatMap((s) =>
+      this.xmlParser.transformToSituationInfo(s)
+    );
+  }
+
+  /**
+   * Get traffic flow data (speeds and vehicle counts)
+   */
+  async getTrafficFlow(limit = 50): Promise<TrafficFlowInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildTrafficFlowRequest(limit);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const flows = this.xmlParser.parseTrafficFlows(xmlResponse);
+
+    return flows.map((f) => this.xmlParser.transformToTrafficFlowInfo(f));
   }
 
   /**

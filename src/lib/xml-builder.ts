@@ -260,4 +260,83 @@ export class XMLRequestBuilder {
       orderBy: "Name",
     });
   }
+
+  /**
+   * Build request for Traffic Situations (incidents, closures, accidents)
+   */
+  buildSituationRequest(
+    roadNumber?: string,
+    county?: number,
+    limit = 50,
+  ): string {
+    const fields = [
+      "Id",
+      "Deleted",
+      "Deviation.Id",
+      "Deviation.Header",
+      "Deviation.Message",
+      "Deviation.MessageCode",
+      "Deviation.MessageType",
+      "Deviation.StartTime",
+      "Deviation.EndTime",
+      "Deviation.Severity",
+      "Deviation.LocationDescriptor",
+      "Deviation.IconId",
+      "Geometry.WGS84",
+      "RoadNumber",
+      "ModifiedTime",
+    ];
+
+    const filters: Filter[] = [];
+
+    // Only get active situations (not deleted)
+    filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
+
+    if (roadNumber) {
+      filters.push(new FieldFilter(FilterOperation.EQUAL, "RoadNumber", roadNumber));
+    }
+
+    if (county !== undefined) {
+      filters.push(new FieldFilter(FilterOperation.EQUAL, "CountyNo", county));
+    }
+
+    return this.buildRequest({
+      objectType: "Situation",
+      schemaVersion: "1.5",
+      fields,
+      filters,
+      limit,
+    });
+  }
+
+  /**
+   * Build request for Traffic Flow (vehicle counts and speeds)
+   */
+  buildTrafficFlowRequest(limit = 50): string {
+    const fields = [
+      "Id",
+      "SiteId",
+      "MeasurementSide",
+      "MeasurementTime",
+      "VehicleFlowRate",
+      "AverageVehicleSpeed",
+      "VehicleType",
+      "SpecificLane",
+      "Deleted",
+      "ModifiedTime",
+    ];
+
+    const filters: Filter[] = [];
+
+    // Only get active traffic flow (not deleted)
+    filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
+
+    return this.buildRequest({
+      objectType: "TrafficFlow",
+      schemaVersion: "1.4",
+      fields,
+      filters,
+      limit,
+    });
+  }
 }

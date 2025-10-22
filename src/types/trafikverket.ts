@@ -184,6 +184,73 @@ export interface TrafficSafetyCamera {
 }
 
 // ============================================================================
+// Traffic Situation (incidents, accidents, closures)
+// ============================================================================
+
+export interface Situation {
+  Id?: string;
+  Deleted?: boolean;
+  Deviation?: Deviation[];
+  Geometry?: Geometry;
+  RoadNumber?: string;
+  ModifiedTime?: string; // ISO datetime
+}
+
+export interface Deviation {
+  Id?: string;
+  Header?: string;
+  Message?: string;
+  MessageCode?: string;
+  MessageType?: string;
+  StartTime?: string; // ISO datetime
+  EndTime?: string; // ISO datetime
+  Severity?: number; // 1-5, where 5 is most severe
+  LocationDescriptor?: string;
+  IconId?: string;
+}
+
+export interface SituationInfo {
+  id: string;
+  header: string;
+  message?: string;
+  type: string;
+  severity?: number;
+  roadNumber?: string;
+  location?: string;
+  startTime?: string;
+  endTime?: string;
+  coordinates?: string;
+}
+
+// ============================================================================
+// Traffic Flow (real-time speeds and vehicle counts)
+// ============================================================================
+
+export interface TrafficFlow {
+  Id?: string;
+  SiteId?: number;
+  MeasurementSide?: string;
+  MeasurementTime?: string; // ISO datetime
+  VehicleFlowRate?: number; // vehicles per hour
+  AverageVehicleSpeed?: number; // km/h
+  VehicleType?: string;
+  SpecificLane?: number;
+  Deleted?: boolean;
+  ModifiedTime?: string; // ISO datetime
+}
+
+export interface TrafficFlowInfo {
+  id: string;
+  siteId?: number;
+  measurementTime?: string;
+  vehicleFlowRate?: number;
+  averageSpeed?: number;
+  vehicleType?: string;
+  lane?: number;
+  measurementSide?: string;
+}
+
+// ============================================================================
 // API Response Structure
 // ============================================================================
 
@@ -194,6 +261,8 @@ export interface TrafikverketResponse<T> {
       WeatherObservation?: T extends "WeatherObservation" ? WeatherObservation[] : never;
       Camera?: T extends "Camera" ? Camera[] : never;
       TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera[] : never;
+      Situation?: T extends "Situation" ? Situation[] : never;
+      TrafficFlow?: T extends "TrafficFlow" ? TrafficFlow[] : never;
       ERROR?: {
         SOURCE?: string;
         MESSAGE?: string;

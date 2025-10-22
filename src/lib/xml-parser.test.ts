@@ -312,4 +312,150 @@ describe("XMLResponseParser", () => {
       expect(info.hasFullSizePhoto).toBe(true);
     });
   });
+
+  describe("transformToSituationInfo", () => {
+    it("should transform situation with single deviation", () => {
+      const situation = {
+        Id: "sit-123",
+        RoadNumber: "E4",
+        Geometry: {
+          WGS84: "59.3293,18.0686",
+        },
+        Deviation: [
+          {
+            Id: "dev-1",
+            Header: "Accident",
+            Message: "Two vehicle collision on E4",
+            MessageType: "Olycka",
+            Severity: 4,
+            LocationDescriptor: "Stockholm North",
+            StartTime: "2024-01-01T10:00:00Z",
+            EndTime: "2024-01-01T12:00:00Z",
+          },
+        ],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos).toHaveLength(1);
+      expect(infos[0].id).toBe("sit-123");
+      expect(infos[0].header).toBe("Accident");
+      expect(infos[0].message).toBe("Two vehicle collision on E4");
+      expect(infos[0].type).toBe("Olycka");
+      expect(infos[0].severity).toBe(4);
+      expect(infos[0].roadNumber).toBe("E4");
+      expect(infos[0].location).toBe("Stockholm North");
+      expect(infos[0].coordinates).toBe("59.3293,18.0686");
+    });
+
+    it("should transform situation with multiple deviations", () => {
+      const situation = {
+        Id: "sit-456",
+        RoadNumber: "45",
+        Deviation: [
+          {
+            Header: "Roadwork",
+            MessageType: "Vägarbete",
+            Severity: 2,
+            LocationDescriptor: "Section A",
+          },
+          {
+            Header: "Obstacle",
+            MessageType: "Hinder",
+            Severity: 3,
+            LocationDescriptor: "Section B",
+          },
+        ],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos).toHaveLength(2);
+      expect(infos[0].header).toBe("Roadwork");
+      expect(infos[0].severity).toBe(2);
+      expect(infos[1].header).toBe("Obstacle");
+      expect(infos[1].severity).toBe(3);
+      // Both should have same road and situation ID
+      expect(infos[0].roadNumber).toBe("45");
+      expect(infos[1].roadNumber).toBe("45");
+    });
+
+    it("should handle situation with no deviations", () => {
+      const situation = {
+        Id: "sit-empty",
+        RoadNumber: "E20",
+        Deviation: [],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos).toHaveLength(0);
+    });
+
+    it("should use default values for missing fields", () => {
+      const situation = {
+        Id: "sit-789",
+        Deviation: [
+          {
+            // Only required fields
+          },
+        ],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos).toHaveLength(1);
+      expect(infos[0].id).toBe("sit-789");
+      expect(infos[0].header).toBe("No information");
+      expect(infos[0].type).toBe("Annat");
+      expect(infos[0].message).toBeUndefined();
+      expect(infos[0].severity).toBeUndefined();
+      expect(infos[0].roadNumber).toBeUndefined();
+    });
+
+    it("should handle undefined deviation array", () => {
+      const situation = {
+        Id: "sit-undefined",
+        RoadNumber: "E6",
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos).toHaveLength(0);
+    });
+
+    it("should extract all deviation details when present", () => {
+      const situation = {
+        Id: "sit-detail",
+        RoadNumber: "E8",
+        Geometry: {
+          WGS84: "65.5,22.2",
+        },
+        Deviation: [
+          {
+            Header: "Road Closure",
+            Message: "E8 closed due to accident",
+            MessageCode: "CLOSURE_001",
+            MessageType: "Olycka",
+            Severity: 5,
+            LocationDescriptor: "Between exits 40 and 45",
+            StartTime: "2024-01-01T08:30:00Z",
+            EndTime: "2024-01-01T18:00:00Z",
+            IconId: "icon-closure",
+          },
+        ],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos[0].header).toBe("Road Closure");
+      expect(infos[0].message).toBe("E8 closed due to accident");
+      expect(infos[0].type).toBe("Olycka");
+      expect(infos[0].severity).toBe(5);
+      expect(infos[0].location).toBe("Between exits 40 and 45");
+      expect(infos[0].startTime).toBe("2024-01-01T08:30:00Z");
+      expect(infos[0].endTime).toBe("2024-01-01T18:00:00Z");
+      expect(infos[0].coordinates).toBe("65.5,22.2");
+    });
+  });
 });
