@@ -8,7 +8,7 @@ import type {
   TrafikverketResponse,
   WeatherMeasurepoint,
   WeatherObservation,
-  TrafficSafetyCamera,
+  Camera,
   WeatherStationInfo,
   CameraInfo,
 } from "../types/trafikverket.js";
@@ -118,10 +118,10 @@ export class XMLResponseParser {
   }
 
   /**
-   * Parse TrafficSafetyCamera response
+   * Parse Camera response
    */
-  parseTrafficSafetyCameras(xmlResponse: string): TrafficSafetyCamera[] {
-    const response = this.parse<"TrafficSafetyCamera">(xmlResponse);
+  parseCameras(xmlResponse: string): Camera[] {
+    const response = this.parse<"Camera">(xmlResponse);
     const result = response.RESPONSE?.RESULT;
 
     // Result can be a single object or undefined
@@ -129,10 +129,10 @@ export class XMLResponseParser {
       return [];
     }
 
-    // If result has TrafficSafetyCamera property
-    if ("TrafficSafetyCamera" in result) {
-      const tsc = result.TrafficSafetyCamera;
-      return Array.isArray(tsc) ? tsc : tsc ? [tsc] : [];
+    // If result has Camera property
+    if ("Camera" in result) {
+      const cameras = result.Camera;
+      return Array.isArray(cameras) ? cameras : cameras ? [cameras] : [];
     }
 
     return [];
@@ -163,6 +163,7 @@ export class XMLResponseParser {
               obs.Wind && obs.Wind.length > 0
                 ? {
                     speed: obs.Wind[0].Speed?.Value,
+                    speedMax: obs.Aggregated30minutes?.Wind?.SpeedMax?.Value,
                     direction: obs.Wind[0].Direction?.Value,
                     height: obs.Wind[0].Height,
                   }
@@ -188,19 +189,22 @@ export class XMLResponseParser {
   }
 
   /**
-   * Transform TrafficSafetyCamera to simplified CameraInfo
+   * Transform Camera to simplified CameraInfo
    */
-  transformToCameraInfo(camera: TrafficSafetyCamera): CameraInfo {
+  transformToCameraInfo(camera: Camera): CameraInfo {
     return {
       id: camera.Id || "",
       name: camera.Name || "",
-      bearing: camera.Bearing,
-      roadNumber: camera.RoadNumber,
-      counties: camera.CountyNo,
-      location: {
-        wgs84: camera.Geometry?.WGS84,
-        sweref99tm: camera.Geometry?.SWEREF99TM,
-      },
+      active: camera.Active,
+      description: camera.Description,
+      direction: camera.Direction,
+      hasFullSizePhoto: camera.HasFullSizePhoto,
+      location: camera.Location,
+      photoTime: camera.PhotoTime,
+      photoUrl: camera.PhotoUrl,
+      status: camera.Status,
+      type: camera.Type,
+      modifiedTime: camera.ModifiedTime,
     };
   }
 

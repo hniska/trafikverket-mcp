@@ -26,7 +26,6 @@ const ListWeatherStationsSchema = z.object({
     .number()
     .int()
     .min(1)
-    .max(1000)
     .optional()
     .default(100)
     .describe("Maximum number of stations to return (default: 100)"),
@@ -41,7 +40,6 @@ const GetCamerasSchema = z.object({
     .number()
     .int()
     .min(1)
-    .max(100)
     .optional()
     .default(10)
     .describe("Maximum number of cameras to return (default: 10)"),
@@ -57,7 +55,6 @@ const GetWeatherObservationsSchema = z.object({
     .number()
     .int()
     .min(1)
-    .max(100)
     .optional()
     .default(10)
     .describe("Maximum number of observations to return (default: 10)"),
@@ -88,21 +85,19 @@ const TOOLS: Tool[] = [
     description:
       "List available Swedish weather stations with optional name filtering. " +
       "Use this to discover station names before querying specific weather data. " +
-      "Supports flexible wildcard patterns using % (e.g., '1005%', '%Kiruna%', '%Fjärryta'). " +
-      "Search is case-insensitive and works anywhere in the station name.",
+      "Search uses case-insensitive substring matching (e.g., 'Timrå', 'Fjärryta', 'Uppsala', '222', 'Lidingöbron').",
     inputSchema: {
       type: "object",
       properties: {
         namePattern: {
           type: "string",
           description:
-            "Optional wildcard pattern to filter stations (e.g., '1005%', '%Göteborg%', 'Kiruna'). Use % as wildcard for flexible matching.",
+            "Optional substring pattern to filter stations (e.g., 'Timrå', 'Fjärryta', 'Uppsala'). Matches any part of the station name, case-insensitive.",
         },
         limit: {
           type: "number",
-          description: "Maximum number of stations to return (1-1000, default: 100)",
+          description: "Maximum number of stations to return (default: 100)",
           minimum: 1,
-          maximum: 1000,
         },
       },
     },
@@ -110,21 +105,21 @@ const TOOLS: Tool[] = [
   {
     name: "get_cameras",
     description:
-      "Get information about traffic safety cameras in Sweden. " +
-      "Returns camera locations, bearings, and road numbers. " +
-      "Can be filtered by location name pattern using % wildcards (e.g., 'E4%').",
+      "Get information about traffic cameras in Sweden with photo URLs. " +
+      "Returns camera details including photo URLs, location, direction, and status. " +
+      "Use the photo URLs to fetch current camera images. " +
+      "Can be filtered by camera name pattern using substring matching (e.g., 'E4', 'Stockholm').",
     inputSchema: {
       type: "object",
       properties: {
         namePattern: {
           type: "string",
-          description: "Optional wildcard pattern to filter camera names (e.g., 'E4%', 'Stockholm%'). Use % as wildcard. Patterns starting with % are not supported.",
+          description: "Optional substring pattern to filter camera names (e.g., 'E4', 'Stockholm'). Matches any part of the name, case-insensitive.",
         },
         limit: {
           type: "number",
-          description: "Maximum number of cameras to return (1-100, default: 10)",
+          description: "Maximum number of cameras to return (default: 10)",
           minimum: 1,
-          maximum: 100,
         },
       },
     },
@@ -144,9 +139,8 @@ const TOOLS: Tool[] = [
         },
         limit: {
           type: "number",
-          description: "Maximum number of observations to return (1-100, default: 10)",
+          description: "Maximum number of observations to return (default: 10)",
           minimum: 1,
-          maximum: 100,
         },
       },
       required: ["measurepointId"],
@@ -269,16 +263,22 @@ export async function startServer(transport: StdioServerTransport) {
             };
           }
 
-          const lines = [
-            `Found ${cameras.length} camera(s):`,
-            "",
-            ...cameras.map((c) => {
-              const parts = [`- ${c.name} (ID: ${c.id})`];
-              if (c.roadNumber) parts.push(`Road: ${c.roadNumber}`);
-              if (c.bearing !== undefined) parts.push(`Bearing: ${c.bearing}°`);
-              return parts.join(", ");
-            }),
-          ];
+          const lines = [`Found ${cameras.length} camera(s):`, ""];
+
+          for (const c of cameras) {
+            lines.push(`- ${c.name} (ID: ${c.id})`);
+            if (c.location) lines.push(`  Location: ${c.location}`);
+            if (c.direction) lines.push(`  Direction: ${c.direction}`);
+            if (c.description) lines.push(`  Description: ${c.description}`);
+            if (c.status) lines.push(`  Status: ${c.status}`);
+            if (c.type) lines.push(`  Type: ${c.type}`);
+            if (c.photoUrl) {
+              lines.push(`  Photo URL: ${c.photoUrl}`);
+              if (c.photoTime) lines.push(`  Photo Time: ${c.photoTime}`);
+              if (c.hasFullSizePhoto) lines.push(`  Full Size Photo Available: Yes`);
+            }
+            lines.push("");
+          }
 
           return {
             content: [

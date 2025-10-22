@@ -1,7 +1,7 @@
 node_modules/
+.env
+.wrangler/
 dist/
 *.log
-.env
-.DS_Store
-*.tsbuildinfo
-coverage/
+.DS_Store.envrc
+.envrc

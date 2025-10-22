@@ -142,6 +142,7 @@ export class XMLRequestBuilder {
       "Observation.Aggregated30minutes.Precipitation.Rain",
       "Observation.Aggregated30minutes.Precipitation.Snow",
       "Observation.Aggregated30minutes.Precipitation.TotalWaterEquivalent.Value",
+      "Observation.Aggregated30minutes.Wind.SpeedMax.Value",
     ];
 
     const filters: Filter[] = [];
@@ -201,32 +202,36 @@ export class XMLRequestBuilder {
   }
 
   /**
-   * Build request for TrafficSafetyCamera
+   * Build request for Camera (with photo URLs)
    */
-  buildCameraRequest(stationName?: string, limit = 10): string {
+  buildCameraRequest(namePattern?: string, limit = 10): string {
     const fields = [
       "Id",
       "Name",
-      "Bearing",
-      "CountyNo",
-      "Geometry.WGS84",
-      "Geometry.SWEREF99TM",
-      "IconId",
-      "RoadNumber",
+      "Active",
+      "Deleted",
+      "Description",
+      "Direction",
+      "HasFullSizePhoto",
+      "Location",
       "ModifiedTime",
+      "PhotoTime",
+      "PhotoUrl",
+      "Status",
+      "Type",
     ];
 
     const filters: Filter[] = [];
-    if (stationName) {
+    if (namePattern) {
       // Convert SQL-style % wildcards to Trafikverket API's * wildcards
-      const apiPattern = stationName.replace(/%/g, "*");
-      // Use LIKE for partial matching on camera names near a station
+      const apiPattern = namePattern.replace(/%/g, "*");
+      // Use LIKE for partial matching on camera names or locations
       filters.push(new FieldFilter(FilterOperation.LIKE, "Name", apiPattern));
     }
 
     return this.buildRequest({
-      objectType: "TrafficSafetyCamera",
-      schemaVersion: "1",
+      objectType: "Camera",
+      schemaVersion: "1.0",
       fields,
       filters,
       limit,

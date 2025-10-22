@@ -148,6 +148,26 @@ export interface PrecipitationConditionAggregated {
 }
 
 // ============================================================================
+// Camera (with photo URLs)
+// ============================================================================
+
+export interface Camera {
+  Id?: string;
+  Name?: string;
+  Active?: boolean;
+  Deleted?: boolean;
+  Description?: string;
+  Direction?: string; // compass direction (e.g., "N", "S", "E", "W")
+  HasFullSizePhoto?: boolean;
+  Location?: string;
+  ModifiedTime?: string; // ISO datetime
+  PhotoTime?: string; // ISO datetime - when photo was taken
+  PhotoUrl?: string; // URL to camera image
+  Status?: string;
+  Type?: string; // camera type
+}
+
+// ============================================================================
 // Traffic Safety Camera
 // ============================================================================
 
@@ -172,6 +192,7 @@ export interface TrafikverketResponse<T> {
     RESULT: Array<{
       WeatherMeasurepoint?: T extends "WeatherMeasurepoint" ? WeatherMeasurepoint[] : never;
       WeatherObservation?: T extends "WeatherObservation" ? WeatherObservation[] : never;
+      Camera?: T extends "Camera" ? Camera[] : never;
       TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera[] : never;
       ERROR?: {
         SOURCE?: string;
@@ -207,6 +228,7 @@ export interface WeatherStationInfo {
     visibility?: number;
     wind?: {
       speed?: number;
+      speedMax?: number; // maximum wind speed (gusts) over 30 minutes
       direction?: number;
       height?: number;
     };
@@ -231,11 +253,14 @@ export interface WeatherStationInfo {
 export interface CameraInfo {
   id: string;
   name: string;
-  bearing?: number;
-  roadNumber?: string;
-  counties?: number[];
-  location?: {
-    wgs84?: string;
-    sweref99tm?: string;
-  };
+  active?: boolean;
+  description?: string;
+  direction?: string;
+  hasFullSizePhoto?: boolean;
+  location?: string;
+  photoTime?: string;
+  photoUrl?: string;
+  status?: string;
+  type?: string;
+  modifiedTime?: string;
 }

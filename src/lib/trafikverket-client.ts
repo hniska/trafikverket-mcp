@@ -134,14 +134,11 @@ export class TrafikverketClient {
     }
 
     // Client-side filtering for better search results
-    // Convert pattern to regex: % becomes .*, escape other special chars
-    const regexPattern = namePattern
-      .replace(/[.+?^${}()|[\]\\]/g, "\\$&") // Escape regex special chars
-      .replace(/%/g, ".*"); // Convert % to .*
-
-    const regex = new RegExp(regexPattern, "i"); // Case-insensitive
-
-    const filtered = allStations.filter((station) => regex.test(station.name));
+    // Simple case-insensitive substring matching
+    const lowerPattern = namePattern.toLowerCase();
+    const filtered = allStations.filter((station) =>
+      station.name.toLowerCase().includes(lowerPattern),
+    );
 
     return filtered.slice(0, limit);
   }
@@ -195,12 +192,12 @@ export class TrafikverketClient {
   }
 
   /**
-   * Get traffic safety cameras (optionally filtered by location name)
+   * Get cameras with photo URLs (optionally filtered by location name)
    */
   async getCameras(namePattern?: string, limit = 10): Promise<CameraInfo[]> {
     const xmlRequest = this.xmlBuilder.buildCameraRequest(namePattern, limit);
     const xmlResponse = await this.makeRequest(xmlRequest);
-    const cameras = this.xmlParser.parseTrafficSafetyCameras(xmlResponse);
+    const cameras = this.xmlParser.parseCameras(xmlResponse);
 
     return cameras.map((camera) => this.xmlParser.transformToCameraInfo(camera));
   }
@@ -260,6 +257,9 @@ export class TrafikverketClient {
       lines.push("Wind:");
       if (obs.wind.speed !== undefined) {
         lines.push(`  Speed: ${obs.wind.speed.toFixed(1)} m/s`);
+      }
+      if (obs.wind.speedMax !== undefined) {
+        lines.push(`  Max Speed (Gusts): ${obs.wind.speedMax.toFixed(1)} m/s`);
       }
       if (obs.wind.direction !== undefined) {
         const direction = this.xmlParser.formatWindDirection(obs.wind.direction);
