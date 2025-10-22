@@ -1,0 +1,255 @@
+/**
+ * Trafikverket API Client
+ * Handles HTTP communication with the Trafikverket API
+ */
+
+import { XMLRequestBuilder } from "./xml-builder.js";
+import { XMLResponseParser, TrafikverketAPIError } from "./xml-parser.js";
+import type { WeatherStationInfo, CameraInfo } from "../types/trafikverket.js";
+
+const TRAFIKVERKET_API_URL = "https://api.trafikinfo.trafikverket.se/v2/data.xml";
+
+export interface TrafikverketClientConfig {
+  apiKey: string;
+  timeout?: number; // milliseconds
+}
+
+export class TrafikverketClient {
+  private xmlBuilder: XMLRequestBuilder;
+  private xmlParser: XMLResponseParser;
+  private timeout: number;
+
+  constructor(config: TrafikverketClientConfig) {
+    if (!config.apiKey) {
+      throw new Error("Trafikverket API key is required");
+    }
+
+    this.xmlBuilder = new XMLRequestBuilder(config.apiKey);
+    this.xmlParser = new XMLResponseParser();
+    this.timeout = config.timeout || 10000; // 10 seconds default
+  }
+
+  /**
+   * Make a raw request to the Trafikverket API
+   */
+  private async makeRequest(xmlRequest: string): Promise<string> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+
+    try {
+      const response = await fetch(TRAFIKVERKET_API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/xml; charset=utf-8",
+        },
+        body: xmlRequest,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new TrafikverketAPIError("Invalid API key (401 Unauthorized)");
+        }
+        throw new TrafikverketAPIError(
+          `HTTP ${response.status}: ${response.statusText}`,
+        );
+      }
+
+      const xmlResponse = await response.text();
+      return xmlResponse;
+    } catch (error) {
+      if (error instanceof TrafikverketAPIError) {
+        throw error;
+      }
+      if ((error as Error).name === "AbortError") {
+        throw new TrafikverketAPIError("Request timeout");
+      }
+      throw new TrafikverketAPIError(
+        `Network error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  /**
+   * Get current weather data for a specific station by name
+   */
+  async getWeatherStation(stationName: string): Promise<WeatherStationInfo | null> {
+    const xmlRequest = this.xmlBuilder.buildWeatherMeasurepointRequest(stationName, 1);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const measurepoints = this.xmlParser.parseWeatherMeasurepoints(xmlResponse);
+
+    if (measurepoints.length === 0) {
+      return null;
+    }
+
+    return this.xmlParser.transformToWeatherStationInfo(measurepoints[0]);
+  }
+
+  /**
+   * List all weather stations (optionally filtered by name pattern)
+   */
+  async listWeatherStations(
+    namePattern?: string,
+    limit = 100,
+  ): Promise<WeatherStationInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildListStationsRequest(namePattern, limit);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const measurepoints = this.xmlParser.parseWeatherMeasurepoints(xmlResponse);
+
+    return measurepoints.map((mp) => this.xmlParser.transformToWeatherStationInfo(mp));
+  }
+
+  /**
+   * Get historical weather observations for a measurement point
+   */
+  async getWeatherObservations(
+    measurepointId: number,
+    limit = 10,
+  ): Promise<WeatherStationInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildWeatherObservationRequest(
+      measurepointId,
+      limit,
+    );
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const observations = this.xmlParser.parseWeatherObservations(xmlResponse);
+
+    // Transform observations to WeatherStationInfo format
+    return observations.map((obs) => ({
+      id: obs.Measurepoint?.Id?.toString() || "",
+      name: obs.Measurepoint?.Name || "",
+      location: {
+        wgs84: obs.Measurepoint?.Geometry?.WGS84,
+      },
+      observation: {
+        sampleTime: obs.Sample,
+        airTemp: obs.Air?.Temperature?.Value,
+        roadTemp: obs.Surface?.Temperature?.Value,
+        dewpoint: obs.Air?.Dewpoint?.Value,
+        humidity: obs.Air?.RelativeHumidity?.Value,
+        wind:
+          obs.Wind && obs.Wind.length > 0
+            ? {
+                speed: obs.Wind[0].Speed?.Value,
+                direction: obs.Wind[0].Direction?.Value,
+                height: obs.Wind[0].Height,
+              }
+            : undefined,
+        precipitation: {
+          type: obs.Weather?.Precipitation,
+        },
+        roadConditions: {
+          ice: obs.Surface?.Ice,
+          snow: obs.Surface?.Snow,
+          water: obs.Surface?.Water,
+        },
+      },
+      modifiedTime: obs.ModifiedTime,
+    }));
+  }
+
+  /**
+   * Get traffic safety cameras (optionally filtered by location name)
+   */
+  async getCameras(namePattern?: string, limit = 10): Promise<CameraInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildCameraRequest(namePattern, limit);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const cameras = this.xmlParser.parseTrafficSafetyCameras(xmlResponse);
+
+    return cameras.map((camera) => this.xmlParser.transformToCameraInfo(camera));
+  }
+
+  /**
+   * Format weather data as human-readable text
+   */
+  formatWeatherStation(station: WeatherStationInfo): string {
+    const lines: string[] = [];
+
+    lines.push(`Weather Station: ${station.name}`);
+    lines.push(`ID: ${station.id}`);
+    lines.push("");
+
+    const obs = station.observation;
+    if (!obs) {
+      lines.push("No current observation data available.");
+      return lines.join("\n");
+    }
+
+    if (obs.sampleTime) {
+      lines.push(`Sample Time: ${obs.sampleTime}`);
+      lines.push("");
+    }
+
+    // Temperatures
+    lines.push("Temperatures:");
+    if (obs.airTemp !== undefined) {
+      lines.push(`  Air: ${obs.airTemp.toFixed(1)}°C`);
+    }
+    if (obs.roadTemp !== undefined) {
+      lines.push(`  Road: ${obs.roadTemp.toFixed(1)}°C`);
+    }
+    if (obs.dewpoint !== undefined) {
+      lines.push(`  Dew Point: ${obs.dewpoint.toFixed(1)}°C`);
+    }
+    lines.push("");
+
+    // Atmospheric conditions
+    lines.push("Atmospheric Conditions:");
+    if (obs.humidity !== undefined) {
+      lines.push(`  Humidity: ${obs.humidity.toFixed(0)}%`);
+    }
+    if (obs.visibility !== undefined) {
+      lines.push(`  Visibility: ${obs.visibility.toFixed(0)} m`);
+    }
+    if (obs.precipitation?.type) {
+      lines.push(`  Precipitation Type: ${obs.precipitation.type}`);
+    }
+    if (obs.precipitation?.amount !== undefined) {
+      lines.push(`  Precipitation Amount: ${obs.precipitation.amount.toFixed(1)} mm/h`);
+    }
+    lines.push("");
+
+    // Wind
+    if (obs.wind) {
+      lines.push("Wind:");
+      if (obs.wind.speed !== undefined) {
+        lines.push(`  Speed: ${obs.wind.speed.toFixed(1)} m/s`);
+      }
+      if (obs.wind.direction !== undefined) {
+        const direction = this.xmlParser.formatWindDirection(obs.wind.direction);
+        lines.push(`  Direction: ${direction} (${obs.wind.direction}°)`);
+      }
+      if (obs.wind.height !== undefined) {
+        lines.push(`  Sensor Height: ${obs.wind.height} m`);
+      }
+      lines.push("");
+    }
+
+    // Road conditions
+    const road = obs.roadConditions;
+    if (road) {
+      lines.push("Road Conditions:");
+      if (road.ice !== undefined) {
+        lines.push(`  Ice: ${road.ice ? "Yes" : "No"}`);
+        if (road.ice && road.iceDepth !== undefined) {
+          lines.push(`    Depth: ${road.iceDepth.toFixed(1)} mm`);
+        }
+      }
+      if (road.snow !== undefined) {
+        lines.push(`  Snow: ${road.snow ? "Yes" : "No"}`);
+        if (road.snow && road.snowDepth !== undefined) {
+          lines.push(`    Depth: ${road.snowDepth.toFixed(1)} mm`);
+        }
+      }
+      if (road.water !== undefined) {
+        lines.push(`  Water: ${road.water ? "Yes" : "No"}`);
+        if (road.water && road.waterDepth !== undefined) {
+          lines.push(`    Depth: ${road.waterDepth.toFixed(1)} mm`);
+        }
+      }
+    }
+
+    return lines.join("\n");
+  }
+}
