@@ -5,7 +5,7 @@
 
 import { XMLRequestBuilder } from "./xml-builder.js";
 import { XMLResponseParser, TrafikverketAPIError } from "./xml-parser.js";
-import type { WeatherStationInfo, CameraInfo, SituationInfo, TrafficFlowInfo } from "../types/trafikverket.js";
+import type { WeatherStationInfo, CameraInfo, SituationInfo, TrafficFlowInfo, RoadConditionInfo } from "../types/trafikverket.js";
 
 const TRAFIKVERKET_API_URL = "https://api.trafikinfo.trafikverket.se/v2/data.xml";
 
@@ -229,6 +229,17 @@ export class TrafikverketClient {
     const flows = this.xmlParser.parseTrafficFlows(xmlResponse);
 
     return flows.map((f) => this.xmlParser.transformToTrafficFlowInfo(f));
+  }
+
+  /**
+   * Get road condition data (ice, snow, water on roads)
+   */
+  async getRoadConditions(roadNumber?: string, limit = 50): Promise<RoadConditionInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildRoadConditionRequest(roadNumber, limit);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const conditions = this.xmlParser.parseRoadConditions(xmlResponse);
+
+    return conditions.map((c) => this.xmlParser.transformToRoadConditionInfo(c));
   }
 
   /**

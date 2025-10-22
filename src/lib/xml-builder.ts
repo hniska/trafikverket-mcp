@@ -339,4 +339,46 @@ export class XMLRequestBuilder {
       limit,
     });
   }
+
+  /**
+   * Build request for Road Condition (ice, snow, water status)
+   */
+  buildRoadConditionRequest(roadNumber?: string, limit = 50): string {
+    const fields = [
+      "Id",
+      "RoadNumber",
+      "LocationText",
+      "StartContinuousLength",
+      "EndContinuousLength",
+      "Temp.Value",
+      "Surface.Ice",
+      "Surface.IceDepth.Value",
+      "Surface.Snow",
+      "Surface.SnowDepth.Solid.Value",
+      "Surface.Water",
+      "Surface.WaterDepth.Value",
+      "Weather.Precipitation",
+      "Wind.Speed.Value",
+      "Wind.Direction.Value",
+      "Deleted",
+      "ModifiedTime",
+    ];
+
+    const filters: Filter[] = [];
+
+    // Only get active road conditions (not deleted)
+    filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
+
+    if (roadNumber) {
+      filters.push(new FieldFilter(FilterOperation.EQUAL, "RoadNumber", roadNumber));
+    }
+
+    return this.buildRequest({
+      objectType: "RoadCondition",
+      schemaVersion: "1.1",
+      fields,
+      filters,
+      limit,
+    });
+  }
 }

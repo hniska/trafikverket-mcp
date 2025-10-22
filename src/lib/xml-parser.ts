@@ -15,6 +15,8 @@ import type {
   SituationInfo,
   TrafficFlow,
   TrafficFlowInfo,
+  RoadCondition,
+  RoadConditionInfo,
 } from "../types/trafikverket.js";
 
 export class TrafikverketAPIError extends Error {
@@ -284,6 +286,57 @@ export class XMLResponseParser {
       vehicleType: flow.VehicleType,
       lane: flow.SpecificLane,
       measurementSide: flow.MeasurementSide,
+    };
+  }
+
+  /**
+   * Parse RoadCondition response
+   */
+  parseRoadConditions(xmlResponse: string): RoadCondition[] {
+    const response = this.parse<"RoadCondition">(xmlResponse);
+    const result = response.RESPONSE?.RESULT;
+
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    if ("RoadCondition" in result) {
+      const conditions = result.RoadCondition;
+      return Array.isArray(conditions) ? conditions : conditions ? [conditions] : [];
+    }
+
+    return [];
+  }
+
+  /**
+   * Transform RoadCondition to simplified RoadConditionInfo
+   */
+  transformToRoadConditionInfo(condition: RoadCondition): RoadConditionInfo {
+    return {
+      id: condition.Id || "",
+      roadNumber: condition.RoadNumber,
+      location: condition.LocationText,
+      startLength: condition.StartContinuousLength,
+      endLength: condition.EndContinuousLength,
+      temperature: condition.Temp?.Value,
+      surface: condition.Surface
+        ? {
+            ice: condition.Surface.Ice,
+            iceDepth: condition.Surface.IceDepth?.Value,
+            snow: condition.Surface.Snow,
+            snowDepth: condition.Surface.SnowDepth?.Solid?.Value,
+            water: condition.Surface.Water,
+            waterDepth: condition.Surface.WaterDepth?.Value,
+          }
+        : undefined,
+      precipitation: condition.Weather?.Precipitation,
+      wind:
+        condition.Wind && condition.Wind.length > 0
+          ? {
+              speed: condition.Wind[0].Speed?.Value,
+              direction: condition.Wind[0].Direction?.Value,
+            }
+          : undefined,
     };
   }
 

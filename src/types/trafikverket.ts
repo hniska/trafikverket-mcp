@@ -251,6 +251,46 @@ export interface TrafficFlowInfo {
 }
 
 // ============================================================================
+// Road Condition (ice, snow, water on road surface)
+// ============================================================================
+
+export interface RoadCondition {
+  Id?: string;
+  RoadNumber?: string;
+  LocationText?: string;
+  StartContinuousLength?: number; // meters along road
+  EndContinuousLength?: number; // meters along road
+  Temp?: MeasureValue<number>; // Celsius
+  Surface?: SurfaceCondition;
+  Weather?: Weather;
+  Wind?: WindCondition[];
+  Deleted?: boolean;
+  ModifiedTime?: string; // ISO datetime
+}
+
+export interface RoadConditionInfo {
+  id: string;
+  roadNumber?: string;
+  location?: string;
+  startLength?: number;
+  endLength?: number;
+  temperature?: number;
+  surface?: {
+    ice?: boolean;
+    iceDepth?: number;
+    snow?: boolean;
+    snowDepth?: number;
+    water?: boolean;
+    waterDepth?: number;
+  };
+  precipitation?: string;
+  wind?: {
+    speed?: number;
+    direction?: number;
+  };
+}
+
+// ============================================================================
 // API Response Structure
 // ============================================================================
 
@@ -263,6 +303,7 @@ export interface TrafikverketResponse<T> {
       TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera[] : never;
       Situation?: T extends "Situation" ? Situation[] : never;
       TrafficFlow?: T extends "TrafficFlow" ? TrafficFlow[] : never;
+      RoadCondition?: T extends "RoadCondition" ? RoadCondition[] : never;
       ERROR?: {
         SOURCE?: string;
         MESSAGE?: string;

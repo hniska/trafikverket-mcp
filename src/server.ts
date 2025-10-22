@@ -91,6 +91,20 @@ const GetTrafficFlowSchema = z.object({
     .describe("Maximum number of traffic flow measurements to return (default: 50)"),
 });
 
+const GetRoadConditionsSchema = z.object({
+  roadNumber: z
+    .string()
+    .optional()
+    .describe("Road number to filter (e.g., 'E4', '45')"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(50)
+    .describe("Maximum number of road conditions to return (default: 50)"),
+});
+
 // Tool definitions
 const TOOLS: Tool[] = [
   {
@@ -213,6 +227,27 @@ const TOOLS: Tool[] = [
         limit: {
           type: "number",
           description: "Maximum number of traffic flow measurements to return (default: 50)",
+          minimum: 1,
+        },
+      },
+    },
+  },
+  {
+    name: "get_road_conditions",
+    description:
+      "Get current road condition status including ice, snow, and water on road surfaces. " +
+      "Returns location-specific information about road surface conditions and temperatures. " +
+      "Can be filtered by road number.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        roadNumber: {
+          type: "string",
+          description: "Optional road number (e.g., 'E4', '45', 'E20') to filter",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of road conditions to return (default: 50)",
           minimum: 1,
         },
       },
@@ -466,6 +501,51 @@ export async function startServer(transport: StdioServerTransport) {
             if (f.vehicleType) lines.push(`  Vehicle Type: ${f.vehicleType}`);
             if (f.lane !== undefined) lines.push(`  Lane: ${f.lane}`);
             if (f.measurementSide) lines.push(`  Measurement Side: ${f.measurementSide}`);
+            lines.push("");
+          }
+
+          return {
+            content: [{ type: "text", text: lines.join("\n") }],
+          };
+        }
+
+        case "get_road_conditions": {
+          const { roadNumber, limit } = GetRoadConditionsSchema.parse(args);
+          const conditions = await client.getRoadConditions(roadNumber, limit);
+
+          if (conditions.length === 0) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: "No road condition data available",
+                },
+              ],
+            };
+          }
+
+          const lines = [`Found ${conditions.length} road condition(s):`, ""];
+
+          for (const c of conditions) {
+            lines.push(`Road: ${c.roadNumber || "Unknown"}`);
+            if (c.location) lines.push(`  Location: ${c.location}`);
+            if (c.temperature !== undefined) lines.push(`  Temperature: ${c.temperature.toFixed(1)}°C`);
+
+            const surface = c.surface;
+            if (surface) {
+              if (surface.ice !== undefined) {
+                lines.push(`  Ice: ${surface.ice ? "Yes" : "No"}${surface.iceDepth !== undefined ? ` (${surface.iceDepth.toFixed(1)} mm)` : ""}`);
+              }
+              if (surface.snow !== undefined) {
+                lines.push(`  Snow: ${surface.snow ? "Yes" : "No"}${surface.snowDepth !== undefined ? ` (${surface.snowDepth.toFixed(1)} mm)` : ""}`);
+              }
+              if (surface.water !== undefined) {
+                lines.push(`  Water: ${surface.water ? "Yes" : "No"}${surface.waterDepth !== undefined ? ` (${surface.waterDepth.toFixed(1)} mm)` : ""}`);
+              }
+            }
+
+            if (c.precipitation) lines.push(`  Precipitation: ${c.precipitation}`);
+            if (c.wind?.speed !== undefined) lines.push(`  Wind Speed: ${c.wind.speed.toFixed(1)} m/s`);
             lines.push("");
           }
 
