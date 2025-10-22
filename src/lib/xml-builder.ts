@@ -315,13 +315,10 @@ export class XMLRequestBuilder {
   buildTrafficFlowRequest(limit = 50): string {
     const fields = [
       "Id",
-      "SiteId",
-      "MeasurementSide",
       "MeasurementTime",
       "VehicleFlowRate",
       "AverageVehicleSpeed",
       "VehicleType",
-      "SpecificLane",
       "Deleted",
       "ModifiedTime",
     ];
@@ -333,7 +330,7 @@ export class XMLRequestBuilder {
 
     return this.buildRequest({
       objectType: "TrafficFlow",
-      schemaVersion: "1.4",
+      schemaVersion: "1.0",
       fields,
       filters,
       limit,
@@ -348,18 +345,10 @@ export class XMLRequestBuilder {
       "Id",
       "RoadNumber",
       "LocationText",
-      "StartContinuousLength",
-      "EndContinuousLength",
-      "Temp.Value",
+      "Temp",
       "Surface.Ice",
-      "Surface.IceDepth.Value",
       "Surface.Snow",
-      "Surface.SnowDepth.Solid.Value",
       "Surface.Water",
-      "Surface.WaterDepth.Value",
-      "Weather.Precipitation",
-      "Wind.Speed.Value",
-      "Wind.Direction.Value",
       "Deleted",
       "ModifiedTime",
     ];
@@ -375,7 +364,7 @@ export class XMLRequestBuilder {
 
     return this.buildRequest({
       objectType: "RoadCondition",
-      schemaVersion: "1.1",
+      schemaVersion: "1.0",
       fields,
       filters,
       limit,
