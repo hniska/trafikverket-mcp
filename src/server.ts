@@ -88,14 +88,15 @@ const TOOLS: Tool[] = [
     description:
       "List available Swedish weather stations with optional name filtering. " +
       "Use this to discover station names before querying specific weather data. " +
-      "Supports SQL LIKE patterns (e.g., 'Stockholm%' for stations starting with Stockholm).",
+      "Supports wildcard patterns using % (e.g., '1005%' for stations starting with 1005). " +
+      "Note: Wildcards at the start of patterns are not supported by the API.",
     inputSchema: {
       type: "object",
       properties: {
         namePattern: {
           type: "string",
           description:
-            "Optional SQL LIKE pattern to filter stations (e.g., 'Stockholm%', '%Göteborg%')",
+            "Optional wildcard pattern to filter stations (e.g., '1005%', '1302%'). Use % as wildcard. Patterns starting with % are not supported.",
         },
         limit: {
           type: "number",
@@ -111,13 +112,13 @@ const TOOLS: Tool[] = [
     description:
       "Get information about traffic safety cameras in Sweden. " +
       "Returns camera locations, bearings, and road numbers. " +
-      "Can be filtered by location name pattern.",
+      "Can be filtered by location name pattern using % wildcards (e.g., 'E4%').",
     inputSchema: {
       type: "object",
       properties: {
         namePattern: {
           type: "string",
-          description: "Optional pattern to filter camera names (SQL LIKE syntax)",
+          description: "Optional wildcard pattern to filter camera names (e.g., 'E4%', 'Stockholm%'). Use % as wildcard. Patterns starting with % are not supported.",
         },
         limit: {
           type: "number",
