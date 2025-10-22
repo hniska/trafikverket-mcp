@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "trafikverket": {
+      "command": "node",
+      "args": ["./dist/index.js"],
+      "env": {
+        "TRAFIKVERKET_API_KEY": "YOUR_API_KEY_HERE"
+      },
+      "transport": {
+        "stdio": {}
+      }
+    }
+  }
+}
