@@ -11,6 +11,7 @@
     "build": "tsc -p .",
     "start": "node dist/index.js",
     "test": "vitest run",
+    "test:integration": "tsx src/integration.test.ts",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write src"
   },

@@ -44,12 +44,29 @@ export class XMLResponseParser {
 
     // Check for API errors
     if (parsed.RESPONSE?.RESULT) {
-      for (const result of parsed.RESPONSE.RESULT) {
-        if (result.ERROR) {
+      const result = parsed.RESPONSE.RESULT;
+
+      // Handle both single object and array cases
+      if (result && typeof result === "object") {
+        if ("ERROR" in result) {
+          // Single result with error
+          const error = result as unknown as { ERROR: { MESSAGE?: string; SOURCE?: string } };
           throw new TrafikverketAPIError(
-            result.ERROR.MESSAGE || "Unknown API error",
-            result.ERROR.SOURCE,
+            error.ERROR.MESSAGE || "Unknown API error",
+            error.ERROR.SOURCE,
           );
+        }
+
+        // Check if it's an array of results
+        if (Array.isArray(result)) {
+          for (const item of result) {
+            if (item && item.ERROR) {
+              throw new TrafikverketAPIError(
+                item.ERROR.MESSAGE || "Unknown API error",
+                item.ERROR.SOURCE,
+              );
+            }
+          }
         }
       }
     }
@@ -62,8 +79,21 @@ export class XMLResponseParser {
    */
   parseWeatherMeasurepoints(xmlResponse: string): WeatherMeasurepoint[] {
     const response = this.parse<"WeatherMeasurepoint">(xmlResponse);
-    const result = response.RESPONSE.RESULT[0];
-    return result.WeatherMeasurepoint || [];
+    const result = response.RESPONSE?.RESULT;
+
+    // Result can be a single object or undefined
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    // If result has WeatherMeasurepoint property
+    if ("WeatherMeasurepoint" in result) {
+      const wp = result.WeatherMeasurepoint;
+      return Array.isArray(wp) ? wp : wp ? [wp] : [];
+    }
+
+    // If result itself is the WeatherMeasurepoint array (edge case)
+    return [];
   }
 
   /**
@@ -71,8 +101,20 @@ export class XMLResponseParser {
    */
   parseWeatherObservations(xmlResponse: string): WeatherObservation[] {
     const response = this.parse<"WeatherObservation">(xmlResponse);
-    const result = response.RESPONSE.RESULT[0];
-    return result.WeatherObservation || [];
+    const result = response.RESPONSE?.RESULT;
+
+    // Result can be a single object or undefined
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    // If result has WeatherObservation property
+    if ("WeatherObservation" in result) {
+      const wo = result.WeatherObservation;
+      return Array.isArray(wo) ? wo : wo ? [wo] : [];
+    }
+
+    return [];
   }
 
   /**
@@ -80,8 +122,20 @@ export class XMLResponseParser {
    */
   parseTrafficSafetyCameras(xmlResponse: string): TrafficSafetyCamera[] {
     const response = this.parse<"TrafficSafetyCamera">(xmlResponse);
-    const result = response.RESPONSE.RESULT[0];
-    return result.TrafficSafetyCamera || [];
+    const result = response.RESPONSE?.RESULT;
+
+    // Result can be a single object or undefined
+    if (!result || typeof result !== "object") {
+      return [];
+    }
+
+    // If result has TrafficSafetyCamera property
+    if ("TrafficSafetyCamera" in result) {
+      const tsc = result.TrafficSafetyCamera;
+      return Array.isArray(tsc) ? tsc : tsc ? [tsc] : [];
+    }
+
+    return [];
   }
 
   /**
