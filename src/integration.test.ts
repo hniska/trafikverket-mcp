@@ -128,15 +128,15 @@ async function runTests() {
 
   section("Test 4: List Weather Stations (with name pattern filter)");
   try {
-    info("Testing LIKE pattern filter with '1005%' (wildcard at end)");
-    info("Note: Trafikverket uses * wildcards (auto-converted from %)");
-    const stations = await client.listWeatherStations("1005%", 5);
+    info("Testing client-side pattern filter with '%Fjärryta' (wildcard at start)");
+    info("Note: Client-side filtering supports wildcards anywhere in the pattern");
+    const stations = await client.listWeatherStations("%Fjärryta", 10);
 
     if (stations.length === 0) {
-      error("Pattern '1005%' should match stations starting with 1005");
+      error("Pattern '%Fjärryta' should match stations ending with Fjärryta");
     } else {
-      success(`Retrieved ${stations.length} station(s) matching pattern '1005%'`);
-      stations.forEach((s) => {
+      success(`Retrieved ${stations.length} station(s) matching pattern '%Fjärryta'`);
+      stations.slice(0, 5).forEach((s) => {
         info(`  - ${s.name} (ID: ${s.id})`);
       });
     }

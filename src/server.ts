@@ -88,15 +88,15 @@ const TOOLS: Tool[] = [
     description:
       "List available Swedish weather stations with optional name filtering. " +
       "Use this to discover station names before querying specific weather data. " +
-      "Supports wildcard patterns using % (e.g., '1005%' for stations starting with 1005). " +
-      "Note: Wildcards at the start of patterns are not supported by the API.",
+      "Supports flexible wildcard patterns using % (e.g., '1005%', '%Kiruna%', '%Fjärryta'). " +
+      "Search is case-insensitive and works anywhere in the station name.",
     inputSchema: {
       type: "object",
       properties: {
         namePattern: {
           type: "string",
           description:
-            "Optional wildcard pattern to filter stations (e.g., '1005%', '1302%'). Use % as wildcard. Patterns starting with % are not supported.",
+            "Optional wildcard pattern to filter stations (e.g., '1005%', '%Göteborg%', 'Kiruna'). Use % as wildcard for flexible matching.",
         },
         limit: {
           type: "number",

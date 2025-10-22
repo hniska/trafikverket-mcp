@@ -18,6 +18,9 @@ export class TrafikverketClient {
   private xmlBuilder: XMLRequestBuilder;
   private xmlParser: XMLResponseParser;
   private timeout: number;
+  private stationCache: WeatherStationInfo[] | null = null;
+  private cacheTimestamp: number | null = null;
+  private readonly CACHE_TTL = 3600000; // 1 hour in milliseconds
 
   constructor(config: TrafikverketClientConfig) {
     if (!config.apiKey) {
@@ -88,17 +91,59 @@ export class TrafikverketClient {
   }
 
   /**
-   * List all weather stations (optionally filtered by name pattern)
+   * Fetch all stations from API (with caching)
+   */
+  private async fetchAllStations(): Promise<WeatherStationInfo[]> {
+    const now = Date.now();
+
+    // Return cached data if valid
+    if (
+      this.stationCache &&
+      this.cacheTimestamp &&
+      now - this.cacheTimestamp < this.CACHE_TTL
+    ) {
+      return this.stationCache;
+    }
+
+    // Fetch all stations (no filter, high limit to get everything)
+    const xmlRequest = this.xmlBuilder.buildListStationsRequest(undefined, 1000);
+    const xmlResponse = await this.makeRequest(xmlRequest);
+    const measurepoints = this.xmlParser.parseWeatherMeasurepoints(xmlResponse);
+
+    this.stationCache = measurepoints.map((mp) =>
+      this.xmlParser.transformToWeatherStationInfo(mp),
+    );
+    this.cacheTimestamp = now;
+
+    return this.stationCache;
+  }
+
+  /**
+   * List all weather stations (with client-side filtering for better search)
    */
   async listWeatherStations(
     namePattern?: string,
     limit = 100,
   ): Promise<WeatherStationInfo[]> {
-    const xmlRequest = this.xmlBuilder.buildListStationsRequest(namePattern, limit);
-    const xmlResponse = await this.makeRequest(xmlRequest);
-    const measurepoints = this.xmlParser.parseWeatherMeasurepoints(xmlResponse);
+    // Fetch all stations (cached after first call)
+    const allStations = await this.fetchAllStations();
 
-    return measurepoints.map((mp) => this.xmlParser.transformToWeatherStationInfo(mp));
+    // If no pattern, return first N stations
+    if (!namePattern) {
+      return allStations.slice(0, limit);
+    }
+
+    // Client-side filtering for better search results
+    // Convert pattern to regex: % becomes .*, escape other special chars
+    const regexPattern = namePattern
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&") // Escape regex special chars
+      .replace(/%/g, ".*"); // Convert % to .*
+
+    const regex = new RegExp(regexPattern, "i"); // Case-insensitive
+
+    const filtered = allStations.filter((station) => regex.test(station.name));
+
+    return filtered.slice(0, limit);
   }
 
   /**
