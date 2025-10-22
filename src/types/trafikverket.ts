@@ -1,0 +1,241 @@
+/**
+ * TypeScript type definitions for Trafikverket API
+ * Based on XML schemas v2.1
+ */
+
+// ============================================================================
+// Common Types
+// ============================================================================
+
+export interface Geometry {
+  SWEREF99TM?: string; // Well-Known Text format
+  WGS84?: string; // Well-Known Text format
+}
+
+export interface ValueMetadata {
+  Origin?: "calculated" | "measured" | "estimated";
+  SensorNames?: string;
+}
+
+export interface MeasureValue<T> extends ValueMetadata {
+  Value?: T;
+}
+
+export type PrecipitationType = "no" | "rain" | "freezing_rain" | "snow" | "sleet" | "yes";
+
+// ============================================================================
+// Weather Measurement Point (Location)
+// ============================================================================
+
+export interface WeatherMeasurepoint {
+  Id?: string;
+  Name?: string;
+  Geometry?: Geometry;
+  Observation?: Observation;
+  Deleted?: boolean;
+  ModifiedTime?: string; // ISO datetime
+}
+
+// ============================================================================
+// Weather Observation (Time-series data)
+// ============================================================================
+
+export interface WeatherObservation extends ObservationBase {
+  Id?: string;
+  Measurepoint?: Location;
+  Deleted?: boolean;
+  ModifiedTime?: string; // ISO datetime
+}
+
+export interface Location {
+  Id?: number;
+  Name?: string;
+  Geometry?: Geometry;
+}
+
+// ============================================================================
+// Observation Base (shared structure)
+// ============================================================================
+
+export interface ObservationBase {
+  Sample?: string; // ISO datetime
+  Weather?: Weather;
+  Surface?: SurfaceCondition;
+  Air?: AirCondition;
+  Wind?: WindCondition[]; // maxOccurs: 2
+  DeicingChemical?: DeicingChemical;
+  Subsurface?: SubsurfaceCondition;
+  Aggregated5minutes?: AggregatedData;
+  Aggregated10minutes?: AggregatedData;
+  Aggregated30minutes?: AggregatedData;
+}
+
+export interface Observation extends ObservationBase {
+  Id?: string;
+}
+
+// ============================================================================
+// Weather Conditions
+// ============================================================================
+
+export interface Weather {
+  Precipitation?: PrecipitationType;
+}
+
+export interface SurfaceCondition {
+  Temperature?: MeasureValue<number>; // Celsius
+  Water?: boolean;
+  Ice?: boolean;
+  Snow?: boolean;
+  Grip?: MeasureValue<number>; // 0-1
+  WaterDepth?: MeasureValue<number>; // millimeters
+  IceDepth?: MeasureValue<number>; // millimeters
+  SnowDepth?: SnowAmount;
+}
+
+export interface SnowAmount {
+  Solid?: MeasureValue<number>; // millimeters
+  WaterEquivalent?: MeasureValue<number>; // millimeters
+}
+
+export interface AirCondition {
+  Temperature?: MeasureValue<number>; // Celsius
+  Dewpoint?: MeasureValue<number>; // Celsius
+  RelativeHumidity?: MeasureValue<number>; // Percentage 0-100
+  VisibleDistance?: MeasureValue<number>; // meters
+}
+
+export interface WindCondition {
+  Height?: 6 | 10; // Wind sensor height in meters
+  Speed?: MeasureValue<number>; // meters per second
+  Direction?: MeasureValue<number>; // degrees 0-360
+}
+
+export interface DeicingChemical {
+  Amount?: MeasureValue<number>; // grams per square meter
+}
+
+export interface SubsurfaceCondition {
+  Ground?: GroundCondition[];
+}
+
+export interface GroundCondition {
+  Depth?: MeasureValue<number>; // centimeters (negative values)
+  Temperature?: MeasureValue<number>; // Celsius
+}
+
+// ============================================================================
+// Aggregated Data (5/10/30 minute intervals)
+// ============================================================================
+
+export interface AggregatedData {
+  Wind?: WindConditionAggregated;
+  Precipitation?: PrecipitationConditionAggregated;
+}
+
+export interface WindConditionAggregated {
+  Height?: 6 | 10;
+  SpeedMax?: MeasureValue<number>; // m/s
+  SpeedAverage?: MeasureValue<number>; // m/s
+}
+
+export interface PrecipitationConditionAggregated {
+  Rain?: boolean;
+  Snow?: boolean;
+  RainSum?: MeasureValue<number>; // millimeters
+  SnowSum?: SnowAmount;
+  TotalWaterEquivalent?: MeasureValue<number>; // millimeters
+}
+
+// ============================================================================
+// Traffic Safety Camera
+// ============================================================================
+
+export interface TrafficSafetyCamera {
+  Id?: string;
+  Name?: string;
+  Bearing?: number; // degrees from north (clockwise)
+  CountyNo?: number[];
+  Geometry?: Geometry;
+  IconId?: string;
+  RoadNumber?: string;
+  Deleted?: boolean;
+  ModifiedTime?: string; // ISO datetime
+}
+
+// ============================================================================
+// API Response Structure
+// ============================================================================
+
+export interface TrafikverketResponse<T> {
+  RESPONSE: {
+    RESULT: Array<{
+      WeatherMeasurepoint?: T extends "WeatherMeasurepoint" ? WeatherMeasurepoint[] : never;
+      WeatherObservation?: T extends "WeatherObservation" ? WeatherObservation[] : never;
+      TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera[] : never;
+      ERROR?: {
+        SOURCE?: string;
+        MESSAGE?: string;
+      };
+      INFO?: {
+        LASTMODIFIED?: { datetime?: string };
+        LASTCHANGEID?: string;
+        EVALRESULT?: unknown[];
+        SSEURL?: string;
+      };
+    }>;
+  };
+}
+
+// ============================================================================
+// Simplified Types for MCP Tool Responses
+// ============================================================================
+
+export interface WeatherStationInfo {
+  id: string;
+  name: string;
+  location?: {
+    wgs84?: string;
+    sweref99tm?: string;
+  };
+  observation?: {
+    sampleTime?: string;
+    airTemp?: number;
+    roadTemp?: number;
+    dewpoint?: number;
+    humidity?: number;
+    visibility?: number;
+    wind?: {
+      speed?: number;
+      direction?: number;
+      height?: number;
+    };
+    precipitation?: {
+      type?: PrecipitationType;
+      amount?: number;
+      raining?: boolean;
+      snowing?: boolean;
+    };
+    roadConditions?: {
+      ice?: boolean;
+      iceDepth?: number;
+      snow?: boolean;
+      snowDepth?: number;
+      water?: boolean;
+      waterDepth?: number;
+    };
+  };
+  modifiedTime?: string;
+}
+
+export interface CameraInfo {
+  id: string;
+  name: string;
+  bearing?: number;
+  roadNumber?: string;
+  counties?: number[];
+  location?: {
+    wgs84?: string;
+    sweref99tm?: string;
+  };
+}
