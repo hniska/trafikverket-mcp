@@ -128,19 +128,14 @@ async function runTests() {
 
   section("Test 4: List Weather Stations (with name pattern filter)");
   try {
-    info(
-      "Note: LIKE pattern filter behavior depends on Trafikverket API configuration",
-    );
-    info("Listing stations starting with '1302'...");
-    const stations = await client.listWeatherStations("1302%", 5);
+    info("Testing LIKE pattern filter with '1005%' (wildcard at end)");
+    info("Note: Trafikverket uses * wildcards (auto-converted from %)");
+    const stations = await client.listWeatherStations("1005%", 5);
 
     if (stations.length === 0) {
-      info(
-        "Note: Pattern filtering may not be supported or available stations don't match the pattern",
-      );
-      success("Filter request executed successfully (no matches is expected behavior)");
+      error("Pattern '1005%' should match stations starting with 1005");
     } else {
-      success(`Retrieved ${stations.length} station(s) matching pattern`);
+      success(`Retrieved ${stations.length} station(s) matching pattern '1005%'`);
       stations.forEach((s) => {
         info(`  - ${s.name} (ID: ${s.id})`);
       });
@@ -175,11 +170,13 @@ async function runTests() {
 
   section("Test 6: Get Traffic Safety Cameras (with pattern filter)");
   try {
-    info("Fetching cameras matching pattern '%E4%'...");
-    const cameras = await client.getCameras("%E4%", 5);
+    info("Fetching cameras matching pattern 'E4%' (wildcard at end)...");
+    info("Note: Wildcards at start (*E4) are not supported by Trafikverket API");
+    const cameras = await client.getCameras("E4%", 5);
 
     if (cameras.length === 0) {
-      info("No cameras matching pattern '%E4%' (this is okay, pattern might not match any)");
+      info("No cameras starting with 'E4' found");
+      success("Filter request executed successfully");
     } else {
       success(`Retrieved ${cameras.length} camera(s) matching pattern`);
       cameras.forEach((c) => {

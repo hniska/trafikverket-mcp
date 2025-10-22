@@ -218,8 +218,10 @@ export class XMLRequestBuilder {
 
     const filters: Filter[] = [];
     if (stationName) {
+      // Convert SQL-style % wildcards to Trafikverket API's * wildcards
+      const apiPattern = stationName.replace(/%/g, "*");
       // Use LIKE for partial matching on camera names near a station
-      filters.push(new FieldFilter(FilterOperation.LIKE, "Name", stationName));
+      filters.push(new FieldFilter(FilterOperation.LIKE, "Name", apiPattern));
     }
 
     return this.buildRequest({
@@ -239,7 +241,9 @@ export class XMLRequestBuilder {
 
     const filters: Filter[] = [];
     if (namePattern) {
-      filters.push(new FieldFilter(FilterOperation.LIKE, "Name", namePattern));
+      // Convert SQL-style % wildcards to Trafikverket API's * wildcards
+      const apiPattern = namePattern.replace(/%/g, "*");
+      filters.push(new FieldFilter(FilterOperation.LIKE, "Name", apiPattern));
     }
 
     return this.buildRequest({
