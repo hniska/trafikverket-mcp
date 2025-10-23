@@ -301,4 +301,459 @@ describe("TrafikverketClient", () => {
       expect(formatted).toContain("Precipitation Amount: 0.5 mm/h");
     });
   });
+
+  describe("getCameras", () => {
+    let client: TrafikverketClient;
+
+    beforeEach(() => {
+      client = new TrafikverketClient({ apiKey: "test-key" });
+    });
+
+    it("should fetch cameras without filters", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>TestCam1</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCameras(undefined, undefined, 10);
+      expect(cameras).toHaveLength(1);
+      expect(cameras[0].name).toBe("TestCam1");
+      expect(cameras[0].location?.countyNo).toBe(24);
+      expect(cameras[0].location?.coordinates).toBe("POINT (20.95 64.75)");
+    });
+
+    it("should filter cameras by county", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>VasterbottenCam</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCameras(undefined, 24, 10);
+      expect(cameras).toHaveLength(1);
+      expect(cameras[0].location?.countyNo).toBe(24);
+
+      // Verify the request includes CountyNo filter
+      const callArgs = (global.fetch as any).mock.calls[0];
+      const requestBody = callArgs[1].body;
+      expect(requestBody).toContain('CountyNo');
+      expect(requestBody).toContain('value="24"');
+    });
+
+    it("should filter cameras by name pattern", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>E4 Stockholm</Name>
+              <CountyNo>1</CountyNo>
+              <Geometry>
+                <WGS84>POINT (18.07 59.33)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCameras("E4", undefined, 10);
+      expect(cameras).toHaveLength(1);
+      expect(cameras[0].name).toContain("E4");
+    });
+
+    it("should include geographic fields in API request", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT></RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      await client.getCameras(undefined, undefined, 10);
+
+      const callArgs = (global.fetch as any).mock.calls[0];
+      const requestBody = callArgs[1].body;
+      expect(requestBody).toContain("Geometry.WGS84");
+      expect(requestBody).toContain("CountyNo");
+    });
+
+    it("should handle cameras with missing coordinates gracefully", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>NoCoordsCamera</Name>
+              <CountyNo>1</CountyNo>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCameras(undefined, undefined, 10);
+      expect(cameras).toHaveLength(1);
+      expect(cameras[0].location?.coordinates).toBeUndefined();
+      expect(cameras[0].location?.countyNo).toBe(1);
+    });
+
+    it("should handle CountyNo as array format from API", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>TestCam</Name>
+              <CountyNo>24</CountyNo>
+              <CountyNo>25</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCameras(undefined, undefined, 10);
+      expect(cameras[0].location?.countyNo).toBe(24); // Should take first value
+    });
+  });
+
+  describe("getCamerasNearLocation - Proximity Search", () => {
+    let client: TrafikverketClient;
+
+    beforeEach(() => {
+      client = new TrafikverketClient({ apiKey: "test-key" });
+    });
+
+    it("should find cameras within radius", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>CloseCamera</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+            <Camera>
+              <Id>2</Id>
+              <Name>FarCamera</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (25.0 70.0)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      // Search near Skellefteå (64.75, 20.95) with 50km radius
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 50);
+
+      // Should only find the close camera
+      expect(cameras.length).toBeGreaterThan(0);
+      expect(cameras[0].name).toBe("CloseCamera");
+      expect((cameras[0] as any).distance).toBeLessThan(1); // Almost at exact same location
+    });
+
+    it("should sort results by distance", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>Camera30km</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.52)</WGS84>
+              </Geometry>
+            </Camera>
+            <Camera>
+              <Id>2</Id>
+              <Name>Camera10km</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.84)</WGS84>
+              </Geometry>
+            </Camera>
+            <Camera>
+              <Id>3</Id>
+              <Name>Camera20km</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.68)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 100);
+
+      // Verify sorted by distance (closest first)
+      expect(cameras.length).toBe(3);
+      const distances = cameras.map((c: any) => c.distance);
+      expect(distances).toEqual([...distances].sort((a, b) => a - b));
+    });
+
+    it("should respect radius limit", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>Close</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+            <Camera>
+              <Id>2</Id>
+              <Name>Far</Name>
+              <Geometry>
+                <WGS84>POINT (22.0 66.0)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 50); // 50km radius
+
+      // FarCamera should be filtered out (too far)
+      expect(cameras.every((c: any) => c.distance <= 50)).toBe(true);
+    });
+
+    it("should return empty array if no cameras within radius", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>VeryFarCamera</Name>
+              <Geometry>
+                <WGS84>POINT (0.0 0.0)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 100);
+      expect(cameras).toHaveLength(0);
+    });
+
+    it("should fetch all cameras (no limit) for comprehensive search", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>TestCam</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      await client.getCamerasNearLocation(64.75, 20.95, 100);
+
+      // Verify that 10000 (all cameras) were requested
+      const callArgs = (global.fetch as any).mock.calls[0];
+      const requestBody = callArgs[1].body;
+      expect(requestBody).toContain('limit="10000"');
+    });
+
+    it("should respect result limit parameter", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            ${Array.from({ length: 100 }, (_, i) => `
+            <Camera>
+              <Id>${i}</Id>
+              <Name>Camera${i}</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 ${64.75 + (i * 0.01)})</WGS84>
+              </Geometry>
+            </Camera>
+            `).join('')}
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 200, undefined, 10);
+
+      // Should return at most 10 cameras
+      expect(cameras.length).toBeLessThanOrEqual(10);
+    });
+
+    it("should handle missing coordinates in proximity search", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>NoCoordsCamera</Name>
+            </Camera>
+            <Camera>
+              <Id>2</Id>
+              <Name>WithCoordsCamera</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 50);
+
+      // Should only include camera with coordinates
+      expect(cameras.length).toBe(1);
+      expect(cameras[0].name).toBe("WithCoordsCamera");
+    });
+
+    it("should calculate accurate distances using Haversine formula", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>TestCamera</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 100);
+
+      // Should have approximately 0 distance (same location)
+      expect(cameras.length).toBe(1);
+      expect((cameras[0] as any).distance).toBeLessThan(1);
+    });
+
+    it("should filter by county when provided for proximity search", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>VasterbottenCam</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 100, 24);
+
+      expect(cameras.length).toBe(1);
+
+      // Verify county filter was applied in API request
+      const callArgs = (global.fetch as any).mock.calls[0];
+      const requestBody = callArgs[1].body;
+      expect(requestBody).toContain('CountyNo');
+      expect(requestBody).toContain('value="24"');
+    });
+  });
 });

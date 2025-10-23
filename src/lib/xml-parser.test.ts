@@ -272,7 +272,7 @@ describe("XMLResponseParser", () => {
       expect(info.id).toBe("cam-123");
       expect(info.name).toBe("E4 Stockholm North");
       expect(info.direction).toBe("North");
-      expect(info.location).toBe("E4, Stockholm");
+      expect(info.location?.text).toBe("E4, Stockholm");
       expect(info.photoUrl).toBe("https://api.trafikinfo.trafikverket.se/v1/Images/Camera_123.jpg");
       expect(info.photoTime).toBe("2024-01-01T12:00:00+01:00");
       expect(info.hasFullSizePhoto).toBe(true);
@@ -291,7 +291,7 @@ describe("XMLResponseParser", () => {
 
       expect(info.id).toBe("cam-1");
       expect(info.name).toBe("Test Camera");
-      expect(info.location).toBe("Test Location");
+      expect(info.location?.text).toBe("Test Location");
       expect(info.photoUrl).toBeUndefined();
       expect(info.direction).toBeUndefined();
     });

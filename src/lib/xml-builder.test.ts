@@ -303,9 +303,23 @@ describe("XMLRequestBuilder", () => {
     });
 
     it("should respect custom limit parameter", () => {
-      const xml = builder.buildCameraRequest(undefined, 50);
+      const xml = builder.buildCameraRequest(undefined, undefined, 50);
 
       expect(xml).toContain('limit="50"');
+    });
+
+    it("should include county filter when provided", () => {
+      const xml = builder.buildCameraRequest(undefined, 24);
+
+      expect(xml).toContain('CountyNo');
+      expect(xml).toContain('value="24"');
+    });
+
+    it("should include geographic fields in request", () => {
+      const xml = builder.buildCameraRequest();
+
+      expect(xml).toContain("<INCLUDE>Geometry.WGS84</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>CountyNo</INCLUDE>");
     });
   });
 
