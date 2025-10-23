@@ -300,8 +300,11 @@ export class TrafikverketClient {
     county?: number,
     limit = 50
   ): Promise<Array<CameraInfo & { distance: number }>> {
-    // First get cameras, optionally filtered by county
-    const cameras = await this.getCameras(undefined, county, limit * 2); // Fetch more to account for filtering
+    // Fetch cameras - when no county specified, fetch maximum to ensure we have all cameras
+    // The API allows up to 1000 cameras per request, so we fetch that many for proximity search
+    // When county is specified, we can fetch fewer since county filtering reduces the result set
+    const fetchLimit = county ? Math.min(limit * 3, 1000) : 1000;
+    const cameras = await this.getCameras(undefined, county, fetchLimit);
 
     // Calculate distances and filter by radius
     const withDistances = cameras
