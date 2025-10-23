@@ -755,5 +755,76 @@ describe("TrafikverketClient", () => {
       expect(requestBody).toContain('CountyNo');
       expect(requestBody).toContain('value="24"');
     });
+
+    it("should work without county filter - coordinates only", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>NorthernCam</Name>
+              <CountyNo>24</CountyNo>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+            <Camera>
+              <Id>2</Id>
+              <Name>SouthernCam</Name>
+              <CountyNo>1</CountyNo>
+              <Geometry>
+                <WGS84>POINT (18.07 59.33)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      // Search without county parameter - should search across entire country
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 1000);
+
+      expect(cameras.length).toBeGreaterThan(0);
+      // Should include camera from different county (county 24 near Skellefteå)
+      expect(cameras[0].location?.countyNo).toBe(24);
+
+      // Verify API request does NOT include county filter
+      const callArgs = (global.fetch as any).mock.calls[0];
+      const requestBody = callArgs[1].body;
+      // Should not have a filter with CountyNo value
+      expect(requestBody).not.toContain('value="24"');
+      expect(requestBody).not.toContain('value="1"');
+    });
+
+    it("county parameter is optional - should default to undefined", async () => {
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Camera>
+              <Id>1</Id>
+              <Name>TestCam</Name>
+              <Geometry>
+                <WGS84>POINT (20.95 64.75)</WGS84>
+              </Geometry>
+            </Camera>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      // Call without county parameter
+      const cameras = await client.getCamerasNearLocation(64.75, 20.95, 100);
+
+      expect(cameras).toBeDefined();
+      expect(cameras.length).toBeGreaterThan(0);
+    });
   });
 });
