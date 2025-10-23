@@ -1,14 +1,11 @@
 {
   "mcpServers": {
-    "trafikverket": {
-      "command": "node",
-      "args": ["./dist/index.js"],
-      "env": {
-        "TRAFIKVERKET_API_KEY": "YOUR_API_KEY_HERE"
-      },
-      "transport": {
-        "stdio": {}
+      "trafikverket": {
+        "command": "node",
+        "args": ["/home/hniska/stash.tail-f.com/cloudflare-workers/trafikverket-mcp/dist/index.js"],
+        "env": {
+          "TRAFIKVERKET_API_KEY": "${TRAFIKVERKET_API_KEY}"
+        }
       }
-    }
   }
 }

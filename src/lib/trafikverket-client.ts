@@ -133,11 +133,16 @@ export class TrafikverketClient {
       return allStations.slice(0, limit);
     }
 
-    // Client-side filtering for better search results
-    // Simple case-insensitive substring matching
-    const lowerPattern = namePattern.toLowerCase();
+    // Client-side filtering with SQL-style wildcard support
+    // Convert SQL wildcards (%) to regex
+    const regexPattern = namePattern
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
+      .replace(/%/g, '.*'); // Replace % with .*
+
+    const regex = new RegExp(`^${regexPattern}$`, 'i'); // Case-insensitive, full match
+
     const filtered = allStations.filter((station) =>
-      station.name.toLowerCase().includes(lowerPattern),
+      regex.test(station.name),
     );
 
     return filtered.slice(0, limit);
@@ -192,10 +197,10 @@ export class TrafikverketClient {
   }
 
   /**
-   * Get cameras with photo URLs (optionally filtered by location name)
+   * Get cameras with photo URLs (optionally filtered by location name or county)
    */
-  async getCameras(namePattern?: string, limit = 10): Promise<CameraInfo[]> {
-    const xmlRequest = this.xmlBuilder.buildCameraRequest(namePattern, limit);
+  async getCameras(namePattern?: string, county?: number, limit = 10): Promise<CameraInfo[]> {
+    const xmlRequest = this.xmlBuilder.buildCameraRequest(namePattern, county, limit);
     const xmlResponse = await this.makeRequest(xmlRequest);
     const cameras = this.xmlParser.parseCameras(xmlResponse);
 
@@ -210,14 +215,22 @@ export class TrafikverketClient {
     county?: number,
     limit = 50,
   ): Promise<SituationInfo[]> {
+    // Note: RoadNumber filtering must be done client-side as it's not a filterable field
     const xmlRequest = this.xmlBuilder.buildSituationRequest(roadNumber, county, limit);
     const xmlResponse = await this.makeRequest(xmlRequest);
     const situations = this.xmlParser.parseSituations(xmlResponse);
 
     // Flatten all deviations from all situations
-    return situations.flatMap((s) =>
+    let results = situations.flatMap((s) =>
       this.xmlParser.transformToSituationInfo(s)
     );
+
+    // Apply client-side road number filter if specified
+    if (roadNumber) {
+      results = results.filter(s => s.roadNumber === roadNumber);
+    }
+
+    return results;
   }
 
   /**
@@ -240,6 +253,87 @@ export class TrafikverketClient {
     const conditions = this.xmlParser.parseRoadConditions(xmlResponse);
 
     return conditions.map((c) => this.xmlParser.transformToRoadConditionInfo(c));
+  }
+
+  /**
+   * Parse WGS84 POINT string and extract coordinates
+   * Format: "POINT (longitude latitude)"
+   */
+  private parseWGS84Point(wgs84String?: string): { lon: number; lat: number } | null {
+    if (!wgs84String) return null;
+    const match = wgs84String.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
+    if (!match) return null;
+    return { lon: parseFloat(match[1]), lat: parseFloat(match[2]) };
+  }
+
+  /**
+   * Calculate distance between two WGS84 coordinates using Haversine formula
+   * Returns distance in kilometers
+   */
+  private haversineDistance(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number
+  ): number {
+    const R = 6371; // Earth's radius in km
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  /**
+   * Get cameras near a geographic location (within radius)
+   * Location must be specified as latitude and longitude in WGS84
+   */
+  async getCamerasNearLocation(
+    latitude: number,
+    longitude: number,
+    radiusKm = 30,
+    county?: number,
+    limit = 50
+  ): Promise<Array<CameraInfo & { distance: number }>> {
+    // First get cameras, optionally filtered by county
+    const cameras = await this.getCameras(undefined, county, limit * 2); // Fetch more to account for filtering
+
+    // Calculate distances and filter by radius
+    const withDistances = cameras
+      .map((camera) => {
+        const coords = camera.location?.coordinates
+          ? this.parseWGS84Point(camera.location.coordinates)
+          : null;
+
+        if (!coords) {
+          return null;
+        }
+
+        const distance = this.haversineDistance(
+          latitude,
+          longitude,
+          coords.lat,
+          coords.lon
+        );
+
+        if (distance <= radiusKm) {
+          return {
+            ...camera,
+            distance: Math.round(distance * 100) / 100, // Round to 2 decimals
+          };
+        }
+
+        return null;
+      })
+      .filter((c): c is typeof cameras[0] & { distance: number } => c !== null);
+
+    // Sort by distance ascending
+    return withDistances.sort((a, b) => a.distance - b.distance).slice(0, limit);
   }
 
   /**

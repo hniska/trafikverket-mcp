@@ -6,6 +6,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   CallToolRequestSchema,
+  InitializeRequestSchema,
   ListToolsRequestSchema,
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
@@ -36,6 +37,13 @@ const GetCamerasSchema = z.object({
     .string()
     .optional()
     .describe("Optional pattern to filter camera names (SQL LIKE syntax)"),
+  county: z
+    .number()
+    .int()
+    .min(1)
+    .max(25)
+    .optional()
+    .describe("Optional Swedish county number (1-25) to filter cameras by region"),
   limit: z
     .number()
     .int()
@@ -43,6 +51,39 @@ const GetCamerasSchema = z.object({
     .optional()
     .default(10)
     .describe("Maximum number of cameras to return (default: 10)"),
+});
+
+const GetCamerasNearLocationSchema = z.object({
+  latitude: z
+    .number()
+    .min(-90)
+    .max(90)
+    .describe("Latitude in WGS84 (e.g., 64.75 for Skellefteå)"),
+  longitude: z
+    .number()
+    .min(-180)
+    .max(180)
+    .describe("Longitude in WGS84 (e.g., 20.95 for Skellefteå)"),
+  radiusKm: z
+    .number()
+    .min(0.1)
+    .optional()
+    .default(30)
+    .describe("Search radius in kilometers (default: 30)"),
+  county: z
+    .number()
+    .int()
+    .min(1)
+    .max(25)
+    .optional()
+    .describe("Optional Swedish county number to filter results by region"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(50)
+    .describe("Maximum number of cameras to return (default: 50)"),
 });
 
 const GetWeatherObservationsSchema = z.object({
@@ -105,6 +146,13 @@ const GetRoadConditionsSchema = z.object({
     .describe("Maximum number of road conditions to return (default: 50)"),
 });
 
+const GetCameraImageSchema = z.object({
+  photoUrl: z
+    .string()
+    .url()
+    .describe("The photo URL from a camera (obtained from get_cameras tool)"),
+});
+
 // Tool definitions
 const TOOLS: Tool[] = [
   {
@@ -151,9 +199,9 @@ const TOOLS: Tool[] = [
     name: "get_cameras",
     description:
       "Get information about traffic cameras in Sweden with photo URLs. " +
-      "Returns camera details including photo URLs, location, direction, and status. " +
+      "Returns camera details including photo URLs, location, direction, county, and GPS coordinates. " +
       "Use the photo URLs to fetch current camera images. " +
-      "Can be filtered by camera name pattern using substring matching (e.g., 'E4', 'Stockholm').",
+      "Can be filtered by camera name pattern or by Swedish county number.",
     inputSchema: {
       type: "object",
       properties: {
@@ -161,12 +209,51 @@ const TOOLS: Tool[] = [
           type: "string",
           description: "Optional substring pattern to filter camera names (e.g., 'E4', 'Stockholm'). Matches any part of the name, case-insensitive.",
         },
+        county: {
+          type: "number",
+          description: "Optional Swedish county number (1-25). Examples: 1=Stockholm, 14=Västra Götaland, 24=Västerbotten (Skellefteå area), 25=Norrbotten",
+        },
         limit: {
           type: "number",
           description: "Maximum number of cameras to return (default: 10)",
           minimum: 1,
         },
       },
+    },
+  },
+  {
+    name: "get_cameras_near_location",
+    description:
+      "Find traffic cameras near a specific geographic location. " +
+      "Returns cameras within the specified radius, sorted by distance. " +
+      "Coordinates must be in WGS84 format (latitude, longitude). " +
+      "Example: cameras near Skellefteå (latitude: 64.75, longitude: 20.95)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        latitude: {
+          type: "number",
+          description: "Latitude in WGS84 decimal degrees (e.g., 64.75 for Skellefteå, valid range: -90 to 90)",
+        },
+        longitude: {
+          type: "number",
+          description: "Longitude in WGS84 decimal degrees (e.g., 20.95 for Skellefteå, valid range: -180 to 180)",
+        },
+        radiusKm: {
+          type: "number",
+          description: "Search radius in kilometers (default: 30, minimum: 0.1)",
+        },
+        county: {
+          type: "number",
+          description: "Optional Swedish county number (1-25) to filter results by region before distance calculation",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of cameras to return (default: 50)",
+          minimum: 1,
+        },
+      },
+      required: ["latitude", "longitude"],
     },
   },
   {
@@ -253,6 +340,23 @@ const TOOLS: Tool[] = [
       },
     },
   },
+  {
+    name: "get_camera_image",
+    description:
+      "Fetch the actual image from a traffic camera. " +
+      "Takes a photo URL (obtained from get_cameras tool) and returns the image as base64-encoded data. " +
+      "Use this to retrieve the current traffic camera photo for viewing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        photoUrl: {
+          type: "string",
+          description: "The photo URL from a camera (get this from get_cameras tool)",
+        },
+      },
+      required: ["photoUrl"],
+    },
+  },
 ];
 
 export async function startServer(transport: StdioServerTransport) {
@@ -281,6 +385,28 @@ export async function startServer(transport: StdioServerTransport) {
       },
     },
   );
+
+  // Handle initialization requests
+  server.setRequestHandler(InitializeRequestSchema, async (request) => {
+    const { protocolVersion, capabilities, clientInfo } = request.params;
+
+    // Log initialization for debugging
+    console.error(`[info] Client initialized: ${clientInfo.name} v${clientInfo.version}`);
+    console.error(`[info] Client capabilities:`, capabilities);
+    console.error(`[info] Requested protocol version: ${protocolVersion}`);
+
+    return {
+      protocolVersion: "2025-06-18", // Latest MCP protocol version
+      capabilities: {
+        tools: {}, // We support tools
+      },
+      serverInfo: {
+        name: "trafikverket-mcp",
+        version: "0.1.0",
+      },
+      instructions: "This server provides access to Swedish road weather and traffic data from Trafikverket. Use the available tools to query weather stations, traffic cameras, and road conditions.",
+    };
+  });
 
   // Handle tool list requests
   server.setRequestHandler(ListToolsRequestSchema, async () => {
@@ -354,16 +480,16 @@ export async function startServer(transport: StdioServerTransport) {
         }
 
         case "get_cameras": {
-          const { namePattern, limit } = GetCamerasSchema.parse(args);
-          const cameras = await client.getCameras(namePattern, limit);
+          const { namePattern, county, limit } = GetCamerasSchema.parse(args);
+          const cameras = await client.getCameras(namePattern, county, limit);
 
           if (cameras.length === 0) {
             return {
               content: [
                 {
                   type: "text",
-                  text: namePattern
-                    ? `No cameras found matching pattern: ${namePattern}`
+                  text: namePattern || county
+                    ? `No cameras found matching criteria`
                     : "No cameras found",
                 },
               ],
@@ -374,7 +500,54 @@ export async function startServer(transport: StdioServerTransport) {
 
           for (const c of cameras) {
             lines.push(`- ${c.name} (ID: ${c.id})`);
-            if (c.location) lines.push(`  Location: ${c.location}`);
+            if (c.location?.text) lines.push(`  Location: ${c.location.text}`);
+            if (c.location?.countyNo) lines.push(`  County: ${c.location.countyNo}`);
+            if (c.location?.coordinates) lines.push(`  Coordinates: ${c.location.coordinates}`);
+            if (c.direction) lines.push(`  Direction: ${c.direction}`);
+            if (c.description) lines.push(`  Description: ${c.description}`);
+            if (c.status) lines.push(`  Status: ${c.status}`);
+            if (c.type) lines.push(`  Type: ${c.type}`);
+            if (c.photoUrl) {
+              lines.push(`  Photo URL: ${c.photoUrl}`);
+              if (c.photoTime) lines.push(`  Photo Time: ${c.photoTime}`);
+              if (c.hasFullSizePhoto) lines.push(`  Full Size Photo Available: Yes`);
+            }
+            lines.push("");
+          }
+
+          return {
+            content: [
+              {
+                type: "text",
+                text: lines.join("\n"),
+              },
+            ],
+          };
+        }
+
+        case "get_cameras_near_location": {
+          const { latitude, longitude, radiusKm, county, limit } = GetCamerasNearLocationSchema.parse(args);
+          const cameras = await client.getCamerasNearLocation(latitude, longitude, radiusKm, county, limit);
+
+          if (cameras.length === 0) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: `No cameras found within ${radiusKm}km of coordinates (${latitude}, ${longitude})`,
+                },
+              ],
+            };
+          }
+
+          const lines = [`Found ${cameras.length} camera(s) within ${radiusKm}km:`, ""];
+
+          for (const cameraWithDistance of cameras) {
+            const c = cameraWithDistance as typeof cameraWithDistance & { distance: number };
+            lines.push(`- ${c.name} (${c.distance.toFixed(1)}km away) (ID: ${c.id})`);
+            if (c.location?.text) lines.push(`  Location: ${c.location.text}`);
+            if (c.location?.countyNo) lines.push(`  County: ${c.location.countyNo}`);
+            if (c.location?.coordinates) lines.push(`  Coordinates: ${c.location.coordinates}`);
             if (c.direction) lines.push(`  Direction: ${c.direction}`);
             if (c.description) lines.push(`  Description: ${c.description}`);
             if (c.status) lines.push(`  Status: ${c.status}`);
@@ -552,6 +725,58 @@ export async function startServer(transport: StdioServerTransport) {
           return {
             content: [{ type: "text", text: lines.join("\n") }],
           };
+        }
+
+        case "get_camera_image": {
+          const { photoUrl } = GetCameraImageSchema.parse(args);
+
+          try {
+            // Fetch the image from the URL
+            const response = await fetch(photoUrl);
+
+            if (!response.ok) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: `Failed to fetch camera image: HTTP ${response.status} ${response.statusText}`,
+                  },
+                ],
+                isError: true,
+              };
+            }
+
+            // Get the image as a buffer
+            const arrayBuffer = await response.arrayBuffer();
+            const buffer = Buffer.from(arrayBuffer);
+
+            // Convert to base64
+            const base64Image = buffer.toString('base64');
+
+            // Determine MIME type from URL or response headers
+            const contentType = response.headers.get('content-type') || 'image/jpeg';
+
+            return {
+              content: [
+                {
+                  type: "image",
+                  data: base64Image,
+                  mimeType: contentType,
+                },
+              ],
+            };
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: `Failed to fetch camera image: ${errorMessage}`,
+                },
+              ],
+              isError: true,
+            };
+          }
         }
 
         default:

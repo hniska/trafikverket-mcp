@@ -357,10 +357,11 @@ describe("XMLRequestBuilder", () => {
       expect(xml).toContain('limit="50"');
     });
 
-    it("should build situation request with road number filter", () => {
+    it("should NOT include road number filter in API request (client-side filtering)", () => {
       const xml = builder.buildSituationRequest("E4");
 
-      expect(xml).toContain('EQ name="RoadNumber" value="E4"');
+      // RoadNumber is not filterable at API level, so it should not be in the XML
+      expect(xml).not.toContain('EQ name="RoadNumber"');
     });
 
     it("should build situation request with county filter", () => {
@@ -369,10 +370,10 @@ describe("XMLRequestBuilder", () => {
       expect(xml).toContain('EQ name="CountyNo" value="1"');
     });
 
-    it("should build situation request with both road number and county filters", () => {
+    it("should build situation request with county filter only (road number is client-side)", () => {
       const xml = builder.buildSituationRequest("45", 14);
 
-      expect(xml).toContain('EQ name="RoadNumber" value="45"');
+      expect(xml).not.toContain('EQ name="RoadNumber"');
       expect(xml).toContain('EQ name="CountyNo" value="14"');
     });
 
@@ -382,17 +383,14 @@ describe("XMLRequestBuilder", () => {
       expect(xml).toContain('EQ name="Deleted" value="false"');
     });
 
-    it("should include all situation fields", () => {
+    it("should include minimal situation fields (API returns all data anyway)", () => {
       const xml = builder.buildSituationRequest();
 
       expect(xml).toContain("<INCLUDE>Id</INCLUDE>");
       expect(xml).toContain("<INCLUDE>Deleted</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Deviation.Id</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Deviation.Header</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Deviation.Message</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Deviation.Severity</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Geometry.WGS84</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>RoadNumber</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>Deviation</INCLUDE>");
+      expect(xml).toContain("<INCLUDE>ModifiedTime</INCLUDE>");
+      // Minimal fields - API returns all data even with few includes
     });
 
     it("should respect custom limit parameter", () => {

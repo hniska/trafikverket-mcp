@@ -165,6 +165,8 @@ export interface Camera {
   PhotoUrl?: string; // URL to camera image
   Status?: string;
   Type?: string; // camera type
+  CountyNo?: number[];
+  Geometry?: Geometry;
 }
 
 // ============================================================================
@@ -204,9 +206,10 @@ export interface Deviation {
   MessageType?: string;
   StartTime?: string; // ISO datetime
   EndTime?: string; // ISO datetime
-  Severity?: number; // 1-5, where 5 is most severe
+  SeverityCode?: number; // 1-5, where 5 is most severe
   LocationDescriptor?: string;
   IconId?: string;
+  RoadNumber?: string; // e.g., "Väg 274", "E4"
 }
 
 export interface SituationInfo {
@@ -367,7 +370,11 @@ export interface CameraInfo {
   description?: string;
   direction?: string;
   hasFullSizePhoto?: boolean;
-  location?: string;
+  location?: {
+    text?: string;
+    countyNo?: number;
+    coordinates?: string;
+  };
   photoTime?: string;
   photoUrl?: string;
   status?: string;

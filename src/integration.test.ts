@@ -405,6 +405,37 @@ async function runTests() {
     success("Code structure is correct; API limitation documented");
   }
 
+  section("Test 14: Get Camera Image");
+  try {
+    info("Getting a camera with photo URL...");
+    const cameras = await client.getCameras(undefined, 5);
+    const cameraWithPhoto = cameras.find(c => c.photoUrl);
+
+    if (!cameraWithPhoto) {
+      error("No camera with photo URL found");
+    } else {
+      info(`Found camera: ${cameraWithPhoto.name}`);
+      info(`Photo URL: ${cameraWithPhoto.photoUrl}`);
+      info("Fetching image...");
+
+      const response = await fetch(cameraWithPhoto.photoUrl!);
+
+      if (!response.ok) {
+        error(`Failed to fetch image: HTTP ${response.status}`);
+      } else {
+        const contentType = response.headers.get('content-type');
+        const arrayBuffer = await response.arrayBuffer();
+        const size = arrayBuffer.byteLength;
+
+        success(`Successfully fetched camera image`);
+        info(`  Content-Type: ${contentType}`);
+        info(`  Size: ${(size / 1024).toFixed(1)} KB`);
+      }
+    }
+  } catch (err) {
+    error(`Failed to get camera image: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   section("Test Summary");
   const total = passed + failed;
   log(`\nTotal: ${total} tests`);

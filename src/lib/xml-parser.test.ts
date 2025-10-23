@@ -317,7 +317,6 @@ describe("XMLResponseParser", () => {
     it("should transform situation with single deviation", () => {
       const situation = {
         Id: "sit-123",
-        RoadNumber: "E4",
         Geometry: {
           WGS84: "59.3293,18.0686",
         },
@@ -327,7 +326,8 @@ describe("XMLResponseParser", () => {
             Header: "Accident",
             Message: "Two vehicle collision on E4",
             MessageType: "Olycka",
-            Severity: 4,
+            SeverityCode: 4,
+            RoadNumber: "E4",
             LocationDescriptor: "Stockholm North",
             StartTime: "2024-01-01T10:00:00Z",
             EndTime: "2024-01-01T12:00:00Z",
@@ -351,18 +351,19 @@ describe("XMLResponseParser", () => {
     it("should transform situation with multiple deviations", () => {
       const situation = {
         Id: "sit-456",
-        RoadNumber: "45",
         Deviation: [
           {
             Header: "Roadwork",
             MessageType: "Vägarbete",
-            Severity: 2,
+            SeverityCode: 2,
+            RoadNumber: "45",
             LocationDescriptor: "Section A",
           },
           {
             Header: "Obstacle",
             MessageType: "Hinder",
-            Severity: 3,
+            SeverityCode: 3,
+            RoadNumber: "45",
             LocationDescriptor: "Section B",
           },
         ],
@@ -437,11 +438,12 @@ describe("XMLResponseParser", () => {
             Message: "E8 closed due to accident",
             MessageCode: "CLOSURE_001",
             MessageType: "Olycka",
-            Severity: 5,
+            SeverityCode: 5,
             LocationDescriptor: "Between exits 40 and 45",
             StartTime: "2024-01-01T08:30:00Z",
             EndTime: "2024-01-01T18:00:00Z",
             IconId: "icon-closure",
+            RoadNumber: "E8",
           },
         ],
       };
@@ -452,6 +454,7 @@ describe("XMLResponseParser", () => {
       expect(infos[0].message).toBe("E8 closed due to accident");
       expect(infos[0].type).toBe("Olycka");
       expect(infos[0].severity).toBe(5);
+      expect(infos[0].roadNumber).toBe("E8");
       expect(infos[0].location).toBe("Between exits 40 and 45");
       expect(infos[0].startTime).toBe("2024-01-01T08:30:00Z");
       expect(infos[0].endTime).toBe("2024-01-01T18:00:00Z");

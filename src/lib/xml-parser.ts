@@ -198,6 +198,11 @@ export class XMLResponseParser {
    * Transform Camera to simplified CameraInfo
    */
   transformToCameraInfo(camera: Camera): CameraInfo {
+    // Extract countyNo (handle both array and direct number)
+    const countyNo = Array.isArray(camera.CountyNo)
+      ? camera.CountyNo[0]
+      : camera.CountyNo;
+
     return {
       id: camera.Id || "",
       name: camera.Name || "",
@@ -205,7 +210,11 @@ export class XMLResponseParser {
       description: camera.Description,
       direction: camera.Direction,
       hasFullSizePhoto: camera.HasFullSizePhoto,
-      location: camera.Location,
+      location: {
+        text: camera.Location,
+        countyNo,
+        coordinates: camera.Geometry?.WGS84,
+      },
       photoTime: camera.PhotoTime,
       photoUrl: camera.PhotoUrl,
       status: camera.Status,
@@ -237,7 +246,8 @@ export class XMLResponseParser {
    * Transform Situation to simplified SituationInfo
    */
   transformToSituationInfo(situation: Situation): SituationInfo[] {
-    const deviations = situation.Deviation || [];
+    const devs = situation.Deviation;
+    const deviations = Array.isArray(devs) ? devs : devs ? [devs] : [];
 
     // Each deviation becomes a separate SituationInfo
     return deviations.map((dev) => ({
@@ -245,8 +255,8 @@ export class XMLResponseParser {
       header: dev.Header || "No information",
       message: dev.Message,
       type: dev.MessageType || "Annat",
-      severity: dev.Severity,
-      roadNumber: situation.RoadNumber,
+      severity: dev.SeverityCode,
+      roadNumber: dev.RoadNumber,
       location: dev.LocationDescriptor,
       startTime: dev.StartTime,
       endTime: dev.EndTime,

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "trafikverket": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "/home/hniska/stash.tail-f.com/cloudflare-workers/trafikverket-mcp"
+      ],
+      "env": {
+        "TRAFIKVERKET_API_KEY": "${TRAFIKVERKET_API_KEY}"
+      }
+    }
+  }
+}

@@ -204,7 +204,7 @@ export class XMLRequestBuilder {
   /**
    * Build request for Camera (with photo URLs)
    */
-  buildCameraRequest(namePattern?: string, limit = 10): string {
+  buildCameraRequest(namePattern?: string, county?: number, limit = 10): string {
     const fields = [
       "Id",
       "Name",
@@ -219,6 +219,8 @@ export class XMLRequestBuilder {
       "PhotoUrl",
       "Status",
       "Type",
+      "Geometry.WGS84",
+      "CountyNo",
     ];
 
     const filters: Filter[] = [];
@@ -227,6 +229,10 @@ export class XMLRequestBuilder {
       const apiPattern = namePattern.replace(/%/g, "*");
       // Use LIKE for partial matching on camera names or locations
       filters.push(new FieldFilter(FilterOperation.LIKE, "Name", apiPattern));
+    }
+
+    if (county !== undefined) {
+      filters.push(new FieldFilter(FilterOperation.EQUAL, "CountyNo", county));
     }
 
     return this.buildRequest({
@@ -263,27 +269,19 @@ export class XMLRequestBuilder {
 
   /**
    * Build request for Traffic Situations (incidents, closures, accidents)
+   * @param roadNumber - Road number filter (applied client-side, not in API request)
+   * @param county - County number filter (applied in API request)
+   * @param limit - Maximum number of results
    */
   buildSituationRequest(
-    roadNumber?: string,
+    _roadNumber?: string, // Prefix with _ to indicate intentionally unused (client-side filtering)
     county?: number,
     limit = 50,
   ): string {
     const fields = [
       "Id",
       "Deleted",
-      "Deviation.Id",
-      "Deviation.Header",
-      "Deviation.Message",
-      "Deviation.MessageCode",
-      "Deviation.MessageType",
-      "Deviation.StartTime",
-      "Deviation.EndTime",
-      "Deviation.Severity",
-      "Deviation.LocationDescriptor",
-      "Deviation.IconId",
-      "Geometry.WGS84",
-      "RoadNumber",
+      "Deviation",
       "ModifiedTime",
     ];
 
@@ -292,9 +290,9 @@ export class XMLRequestBuilder {
     // Only get active situations (not deleted)
     filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
 
-    if (roadNumber) {
-      filters.push(new FieldFilter(FilterOperation.EQUAL, "RoadNumber", roadNumber));
-    }
+    // Note: roadNumber parameter is kept for API compatibility but not used here
+    // RoadNumber is not a top-level field in Situation, it's in Deviation
+    // So we can't filter on it at the API level - must do client-side filtering
 
     if (county !== undefined) {
       filters.push(new FieldFilter(FilterOperation.EQUAL, "CountyNo", county));
@@ -313,12 +311,9 @@ export class XMLRequestBuilder {
    * Build request for Traffic Flow (vehicle counts and speeds)
    */
   buildTrafficFlowRequest(limit = 50): string {
+    // Use minimal fields - API returns all data anyway
     const fields = [
-      "Id",
-      "MeasurementTime",
-      "VehicleFlowRate",
-      "AverageVehicleSpeed",
-      "VehicleType",
+      "SiteId",
       "Deleted",
       "ModifiedTime",
     ];
@@ -330,7 +325,7 @@ export class XMLRequestBuilder {
 
     return this.buildRequest({
       objectType: "TrafficFlow",
-      schemaVersion: "1.0",
+      schemaVersion: "1.4",
       fields,
       filters,
       limit,
@@ -341,14 +336,9 @@ export class XMLRequestBuilder {
    * Build request for Road Condition (ice, snow, water status)
    */
   buildRoadConditionRequest(roadNumber?: string, limit = 50): string {
+    // Use minimal fields - API returns all data anyway
     const fields = [
       "Id",
-      "RoadNumber",
-      "LocationText",
-      "Temp",
-      "Surface.Ice",
-      "Surface.Snow",
-      "Surface.Water",
       "Deleted",
       "ModifiedTime",
     ];
@@ -364,7 +354,7 @@ export class XMLRequestBuilder {
 
     return this.buildRequest({
       objectType: "RoadCondition",
-      schemaVersion: "1.0",
+      schemaVersion: "1.2",
       fields,
       filters,
       limit,
