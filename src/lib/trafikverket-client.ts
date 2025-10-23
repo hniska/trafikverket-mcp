@@ -149,6 +149,52 @@ export class TrafikverketClient {
   }
 
   /**
+   * Get weather stations near a geographic location (within radius)
+   * Location must be specified as latitude and longitude in WGS84
+   */
+  async getWeatherStationsNearLocation(
+    latitude: number,
+    longitude: number,
+    radiusKm = 30,
+    limit = 50
+  ): Promise<Array<WeatherStationInfo & { distance: number }>> {
+    // Fetch all weather stations
+    const stations = await this.fetchAllStations();
+
+    // Calculate distances and filter by radius
+    const withDistances = stations
+      .map((station) => {
+        const coords = station.location?.wgs84
+          ? this.parseWGS84Point(station.location.wgs84)
+          : null;
+
+        if (!coords) {
+          return null;
+        }
+
+        const distance = this.haversineDistance(
+          latitude,
+          longitude,
+          coords.lat,
+          coords.lon
+        );
+
+        if (distance <= radiusKm) {
+          return {
+            ...station,
+            distance: Math.round(distance * 100) / 100, // Round to 2 decimals
+          };
+        }
+
+        return null;
+      })
+      .filter((s): s is typeof stations[0] & { distance: number } => s !== null);
+
+    // Sort by distance ascending
+    return withDistances.sort((a, b) => a.distance - b.distance).slice(0, limit);
+  }
+
+  /**
    * Get historical weather observations for a measurement point
    */
   async getWeatherObservations(

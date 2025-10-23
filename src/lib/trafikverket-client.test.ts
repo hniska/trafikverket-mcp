@@ -827,4 +827,171 @@ describe("TrafikverketClient", () => {
       expect(cameras.length).toBeGreaterThan(0);
     });
   });
+
+  describe("getWeatherStationsNearLocation - Proximity Search", () => {
+    let client: TrafikverketClient;
+
+    beforeEach(() => {
+      client = new TrafikverketClient({ apiKey: "test-key" });
+    });
+
+    it("should find weather stations within radius", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "CloseStation",
+          location: { wgs84: "POINT (20.95 64.75)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "2",
+          name: "FarStation",
+          location: { wgs84: "POINT (25.0 70.0)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      // Mock fetchAllStations
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 50);
+
+      // Should only find the close station
+      expect(stations.length).toBeGreaterThan(0);
+      expect(stations[0].name).toBe("CloseStation");
+      expect((stations[0] as any).distance).toBeLessThan(1);
+    });
+
+    it("should sort results by distance", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "Station30km",
+          location: { wgs84: "POINT (20.95 64.52)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "2",
+          name: "Station10km",
+          location: { wgs84: "POINT (20.95 64.84)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "3",
+          name: "Station20km",
+          location: { wgs84: "POINT (20.95 64.68)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 100);
+
+      expect(stations.length).toBe(3);
+      const distances = stations.map((s: any) => s.distance);
+      expect(distances).toEqual([...distances].sort((a, b) => a - b));
+    });
+
+    it("should respect radius limit", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "Close",
+          location: { wgs84: "POINT (20.95 64.75)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "2",
+          name: "Far",
+          location: { wgs84: "POINT (22.0 66.0)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 50);
+
+      // All should be within 50km
+      expect(stations.every((s: any) => s.distance <= 50)).toBe(true);
+    });
+
+    it("should return empty array if no stations within radius", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "VeryFarStation",
+          location: { wgs84: "POINT (0.0 0.0)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 100);
+
+      expect(stations).toHaveLength(0);
+    });
+
+    it("should handle missing coordinates gracefully", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "NoCoordsStation",
+          location: {},
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+        {
+          id: "2",
+          name: "WithCoordsStation",
+          location: { wgs84: "POINT (20.95 64.75)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 50);
+
+      // Should only include station with coordinates
+      expect(stations.length).toBe(1);
+      expect(stations[0].name).toBe("WithCoordsStation");
+    });
+
+    it("should respect result limit parameter", async () => {
+      const mockStations: WeatherStationInfo[] = Array.from({ length: 100 }, (_, i) => ({
+        id: i.toString(),
+        name: `Station${i}`,
+        location: { wgs84: `POINT (20.95 ${64.75 + (i * 0.01)})` },
+        modifiedTime: "2024-01-01T00:00:00Z",
+      }));
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 200, 10);
+
+      // Should return at most 10 stations
+      expect(stations.length).toBeLessThanOrEqual(10);
+    });
+
+    it("should calculate accurate distances using Haversine formula", async () => {
+      const mockStations: WeatherStationInfo[] = [
+        {
+          id: "1",
+          name: "TestStation",
+          location: { wgs84: "POINT (20.95 64.75)" },
+          modifiedTime: "2024-01-01T00:00:00Z",
+        },
+      ];
+
+      vi.spyOn(client, "fetchAllStations" as any).mockResolvedValueOnce(mockStations);
+
+      const stations = await client.getWeatherStationsNearLocation(64.75, 20.95, 100);
+
+      // Should have approximately 0 distance (same location)
+      expect(stations.length).toBe(1);
+      expect((stations[0] as any).distance).toBeLessThan(1);
+    });
+  });
 });

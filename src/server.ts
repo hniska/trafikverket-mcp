@@ -146,6 +146,32 @@ const GetRoadConditionsSchema = z.object({
     .describe("Maximum number of road conditions to return (default: 50)"),
 });
 
+const GetWeatherStationsNearLocationSchema = z.object({
+  latitude: z
+    .number()
+    .min(-90)
+    .max(90)
+    .describe("Latitude in WGS84 (e.g., 64.75 for Skellefteå)"),
+  longitude: z
+    .number()
+    .min(-180)
+    .max(180)
+    .describe("Longitude in WGS84 (e.g., 20.95 for Skellefteå)"),
+  radiusKm: z
+    .number()
+    .min(0.1)
+    .optional()
+    .default(30)
+    .describe("Search radius in kilometers (default: 30)"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .default(50)
+    .describe("Maximum number of stations to return (default: 50)"),
+});
+
 const GetCameraImageSchema = z.object({
   photoUrl: z
     .string()
@@ -193,6 +219,37 @@ const TOOLS: Tool[] = [
           minimum: 1,
         },
       },
+    },
+  },
+  {
+    name: "get_weather_stations_near_location",
+    description:
+      "Find weather measurement stations near a specific geographic location. " +
+      "Returns stations within the specified radius, sorted by distance. " +
+      "Coordinates must be in WGS84 format (latitude, longitude). " +
+      "Example: weather stations near Skellefteå (latitude: 64.75, longitude: 20.95)",
+    inputSchema: {
+      type: "object",
+      properties: {
+        latitude: {
+          type: "number",
+          description: "Latitude in WGS84 decimal degrees (e.g., 64.75 for Skellefteå, valid range: -90 to 90)",
+        },
+        longitude: {
+          type: "number",
+          description: "Longitude in WGS84 decimal degrees (e.g., 20.95 for Skellefteå, valid range: -180 to 180)",
+        },
+        radiusKm: {
+          type: "number",
+          description: "Search radius in kilometers (default: 30, minimum: 0.1)",
+        },
+        limit: {
+          type: "number",
+          description: "Maximum number of stations to return (default: 50)",
+          minimum: 1,
+        },
+      },
+      required: ["latitude", "longitude"],
     },
   },
   {
@@ -468,6 +525,40 @@ export async function startServer(transport: StdioServerTransport) {
             "",
             ...stations.map((s) => `- ${s.name} (ID: ${s.id})`),
           ];
+
+          return {
+            content: [
+              {
+                type: "text",
+                text: lines.join("\n"),
+              },
+            ],
+          };
+        }
+
+        case "get_weather_stations_near_location": {
+          const { latitude, longitude, radiusKm, limit } = GetWeatherStationsNearLocationSchema.parse(args);
+          const stations = await client.getWeatherStationsNearLocation(latitude, longitude, radiusKm, limit);
+
+          if (stations.length === 0) {
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: `No weather stations found within ${radiusKm}km of coordinates (${latitude}, ${longitude})`,
+                },
+              ],
+            };
+          }
+
+          const lines = [`Found ${stations.length} weather station(s) within ${radiusKm}km:`, ""];
+
+          for (const s of stations) {
+            const distance = (s as any).distance;
+            lines.push(`- ${s.name} (${distance.toFixed(1)}km away) (ID: ${s.id})`);
+            if (s.location?.wgs84) lines.push(`  Coordinates: ${s.location.wgs84}`);
+            lines.push("");
+          }
 
           return {
             content: [
