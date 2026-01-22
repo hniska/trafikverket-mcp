@@ -109,7 +109,7 @@ const GetTrafficSituationsSchema = z.object({
   county: z
     .number()
     .int()
-    .min(0)
+    .min(1)
     .max(25)
     .optional()
     .describe("County number (1-25) to filter"),
@@ -178,6 +178,27 @@ const GetCameraImageSchema = z.object({
     .url()
     .describe("The photo URL from a camera (obtained from get_cameras tool)"),
 });
+
+// Helper function to format camera info for display
+function formatCameraInfo(camera: { distance?: number } & Awaited<ReturnType<typeof TrafikverketClient.prototype.getCameras>>[0]): string[] {
+  const lines: string[] = [];
+  const distanceStr = camera.distance !== undefined ? ` (${camera.distance.toFixed(1)}km away)` : "";
+  lines.push(`- ${camera.name}${distanceStr} (ID: ${camera.id})`);
+  if (camera.location?.text) lines.push(`  Location: ${camera.location.text}`);
+  if (camera.location?.countyNo) lines.push(`  County: ${camera.location.countyNo}`);
+  if (camera.location?.coordinates) lines.push(`  Coordinates: ${camera.location.coordinates}`);
+  if (camera.direction) lines.push(`  Direction: ${camera.direction}`);
+  if (camera.description) lines.push(`  Description: ${camera.description}`);
+  if (camera.status) lines.push(`  Status: ${camera.status}`);
+  if (camera.type) lines.push(`  Type: ${camera.type}`);
+  if (camera.photoUrl) {
+    lines.push(`  Photo URL: ${camera.photoUrl}`);
+    if (camera.photoTime) lines.push(`  Photo Time: ${camera.photoTime}`);
+    if (camera.hasFullSizePhoto) lines.push(`  Full Size Photo Available: Yes`);
+  }
+  lines.push("");
+  return lines;
+}
 
 // Tool definitions
 const TOOLS: Tool[] = [
@@ -554,8 +575,7 @@ export async function startServer(transport: StdioServerTransport) {
           const lines = [`Found ${stations.length} weather station(s) within ${radiusKm}km:`, ""];
 
           for (const s of stations) {
-            const distance = (s as any).distance;
-            lines.push(`- ${s.name} (${distance.toFixed(1)}km away) (ID: ${s.id})`);
+            lines.push(`- ${s.name} (${s.distance.toFixed(1)}km away) (ID: ${s.id})`);
             if (s.location?.wgs84) lines.push(`  Coordinates: ${s.location.wgs84}`);
             lines.push("");
           }
@@ -588,22 +608,8 @@ export async function startServer(transport: StdioServerTransport) {
           }
 
           const lines = [`Found ${cameras.length} camera(s):`, ""];
-
           for (const c of cameras) {
-            lines.push(`- ${c.name} (ID: ${c.id})`);
-            if (c.location?.text) lines.push(`  Location: ${c.location.text}`);
-            if (c.location?.countyNo) lines.push(`  County: ${c.location.countyNo}`);
-            if (c.location?.coordinates) lines.push(`  Coordinates: ${c.location.coordinates}`);
-            if (c.direction) lines.push(`  Direction: ${c.direction}`);
-            if (c.description) lines.push(`  Description: ${c.description}`);
-            if (c.status) lines.push(`  Status: ${c.status}`);
-            if (c.type) lines.push(`  Type: ${c.type}`);
-            if (c.photoUrl) {
-              lines.push(`  Photo URL: ${c.photoUrl}`);
-              if (c.photoTime) lines.push(`  Photo Time: ${c.photoTime}`);
-              if (c.hasFullSizePhoto) lines.push(`  Full Size Photo Available: Yes`);
-            }
-            lines.push("");
+            lines.push(...formatCameraInfo(c));
           }
 
           return {
@@ -632,23 +638,8 @@ export async function startServer(transport: StdioServerTransport) {
           }
 
           const lines = [`Found ${cameras.length} camera(s) within ${radiusKm}km:`, ""];
-
-          for (const cameraWithDistance of cameras) {
-            const c = cameraWithDistance as typeof cameraWithDistance & { distance: number };
-            lines.push(`- ${c.name} (${c.distance.toFixed(1)}km away) (ID: ${c.id})`);
-            if (c.location?.text) lines.push(`  Location: ${c.location.text}`);
-            if (c.location?.countyNo) lines.push(`  County: ${c.location.countyNo}`);
-            if (c.location?.coordinates) lines.push(`  Coordinates: ${c.location.coordinates}`);
-            if (c.direction) lines.push(`  Direction: ${c.direction}`);
-            if (c.description) lines.push(`  Description: ${c.description}`);
-            if (c.status) lines.push(`  Status: ${c.status}`);
-            if (c.type) lines.push(`  Type: ${c.type}`);
-            if (c.photoUrl) {
-              lines.push(`  Photo URL: ${c.photoUrl}`);
-              if (c.photoTime) lines.push(`  Photo Time: ${c.photoTime}`);
-              if (c.hasFullSizePhoto) lines.push(`  Full Size Photo Available: Yes`);
-            }
-            lines.push("");
+          for (const c of cameras) {
+            lines.push(...formatCameraInfo(c));
           }
 
           return {

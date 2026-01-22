@@ -81,24 +81,38 @@ export class XMLResponseParser {
   }
 
   /**
+   * Extract result object from RESULT (handles both single object and array)
+   */
+  private getResultObject<T extends string>(response: TrafikverketResponse<T>): Record<string, unknown> | null {
+    const result = response.RESPONSE?.RESULT;
+    if (!result) return null;
+
+    // Handle array of results (multi-query responses)
+    if (Array.isArray(result)) {
+      return result[0] ?? null;
+    }
+
+    // Single object result
+    return result as Record<string, unknown>;
+  }
+
+  /**
    * Parse WeatherMeasurepoint response
    */
   parseWeatherMeasurepoints(xmlResponse: string): WeatherMeasurepoint[] {
     const response = this.parse<"WeatherMeasurepoint">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    // Result can be a single object or undefined
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
     // If result has WeatherMeasurepoint property
     if ("WeatherMeasurepoint" in result) {
-      const wp = result.WeatherMeasurepoint;
+      const wp = result.WeatherMeasurepoint as WeatherMeasurepoint | WeatherMeasurepoint[];
       return Array.isArray(wp) ? wp : wp ? [wp] : [];
     }
 
-    // If result itself is the WeatherMeasurepoint array (edge case)
     return [];
   }
 
@@ -107,16 +121,14 @@ export class XMLResponseParser {
    */
   parseWeatherObservations(xmlResponse: string): WeatherObservation[] {
     const response = this.parse<"WeatherObservation">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    // Result can be a single object or undefined
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
-    // If result has WeatherObservation property
     if ("WeatherObservation" in result) {
-      const wo = result.WeatherObservation;
+      const wo = result.WeatherObservation as WeatherObservation | WeatherObservation[];
       return Array.isArray(wo) ? wo : wo ? [wo] : [];
     }
 
@@ -128,16 +140,14 @@ export class XMLResponseParser {
    */
   parseCameras(xmlResponse: string): Camera[] {
     const response = this.parse<"Camera">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    // Result can be a single object or undefined
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
-    // If result has Camera property
     if ("Camera" in result) {
-      const cameras = result.Camera;
+      const cameras = result.Camera as Camera | Camera[];
       return Array.isArray(cameras) ? cameras : cameras ? [cameras] : [];
     }
 
@@ -228,14 +238,14 @@ export class XMLResponseParser {
    */
   parseSituations(xmlResponse: string): Situation[] {
     const response = this.parse<"Situation">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
     if ("Situation" in result) {
-      const situations = result.Situation;
+      const situations = result.Situation as Situation | Situation[];
       return Array.isArray(situations) ? situations : situations ? [situations] : [];
     }
 
@@ -269,14 +279,14 @@ export class XMLResponseParser {
    */
   parseTrafficFlows(xmlResponse: string): TrafficFlow[] {
     const response = this.parse<"TrafficFlow">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
     if ("TrafficFlow" in result) {
-      const flows = result.TrafficFlow;
+      const flows = result.TrafficFlow as TrafficFlow | TrafficFlow[];
       return Array.isArray(flows) ? flows : flows ? [flows] : [];
     }
 
@@ -304,14 +314,14 @@ export class XMLResponseParser {
    */
   parseRoadConditions(xmlResponse: string): RoadCondition[] {
     const response = this.parse<"RoadCondition">(xmlResponse);
-    const result = response.RESPONSE?.RESULT;
+    const result = this.getResultObject(response);
 
-    if (!result || typeof result !== "object") {
+    if (!result) {
       return [];
     }
 
     if ("RoadCondition" in result) {
-      const conditions = result.RoadCondition;
+      const conditions = result.RoadCondition as RoadCondition | RoadCondition[];
       return Array.isArray(conditions) ? conditions : conditions ? [conditions] : [];
     }
 

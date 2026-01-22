@@ -297,27 +297,31 @@ export interface RoadConditionInfo {
 // API Response Structure
 // ============================================================================
 
+// RESULT can be a single object or an array depending on query structure
+// Most single-query responses return an object with the data type as a property
+type ResultItem<T> = {
+  WeatherMeasurepoint?: T extends "WeatherMeasurepoint" ? WeatherMeasurepoint | WeatherMeasurepoint[] : never;
+  WeatherObservation?: T extends "WeatherObservation" ? WeatherObservation | WeatherObservation[] : never;
+  Camera?: T extends "Camera" ? Camera | Camera[] : never;
+  TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera | TrafficSafetyCamera[] : never;
+  Situation?: T extends "Situation" ? Situation | Situation[] : never;
+  TrafficFlow?: T extends "TrafficFlow" ? TrafficFlow | TrafficFlow[] : never;
+  RoadCondition?: T extends "RoadCondition" ? RoadCondition | RoadCondition[] : never;
+  ERROR?: {
+    SOURCE?: string;
+    MESSAGE?: string;
+  };
+  INFO?: {
+    LASTMODIFIED?: { datetime?: string };
+    LASTCHANGEID?: string;
+    EVALRESULT?: unknown[];
+    SSEURL?: string;
+  };
+};
+
 export interface TrafikverketResponse<T> {
-  RESPONSE: {
-    RESULT: Array<{
-      WeatherMeasurepoint?: T extends "WeatherMeasurepoint" ? WeatherMeasurepoint[] : never;
-      WeatherObservation?: T extends "WeatherObservation" ? WeatherObservation[] : never;
-      Camera?: T extends "Camera" ? Camera[] : never;
-      TrafficSafetyCamera?: T extends "TrafficSafetyCamera" ? TrafficSafetyCamera[] : never;
-      Situation?: T extends "Situation" ? Situation[] : never;
-      TrafficFlow?: T extends "TrafficFlow" ? TrafficFlow[] : never;
-      RoadCondition?: T extends "RoadCondition" ? RoadCondition[] : never;
-      ERROR?: {
-        SOURCE?: string;
-        MESSAGE?: string;
-      };
-      INFO?: {
-        LASTMODIFIED?: { datetime?: string };
-        LASTCHANGEID?: string;
-        EVALRESULT?: unknown[];
-        SSEURL?: string;
-      };
-    }>;
+  RESPONSE?: {
+    RESULT?: ResultItem<T> | ResultItem<T>[];
   };
 }
 
