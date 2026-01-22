@@ -11,6 +11,7 @@ import {
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import { TrafikverketClient } from "./lib/trafikverket-client.js";
 
 // Validation schemas for tool inputs
@@ -200,240 +201,99 @@ function formatCameraInfo(camera: { distance?: number } & Awaited<ReturnType<typ
   return lines;
 }
 
-// Tool definitions
+// Tool definitions - using zodToJsonSchema to eliminate duplication
 const TOOLS: Tool[] = [
   {
     name: "get_weather_station",
+    title: "Get Weather Station",
     description:
       "Get current weather data for a specific Swedish weather station by name. " +
       "Returns temperature, humidity, wind, precipitation, and road conditions. " +
       "Use this to check current road weather conditions in Sweden.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        stationName: {
-          type: "string",
-          description:
-            'Exact name of the weather station (e.g., "Kiruna", "Stockholm")',
-        },
-      },
-      required: ["stationName"],
-    },
+    inputSchema: zodToJsonSchema(GetWeatherStationSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "list_weather_stations",
+    title: "List Weather Stations",
     description:
       "List available Swedish weather stations with optional name filtering. " +
       "Use this to discover station names before querying specific weather data. " +
       "Search uses case-insensitive substring matching (e.g., 'Timrå', 'Fjärryta', 'Uppsala', '222', 'Lidingöbron').",
-    inputSchema: {
-      type: "object",
-      properties: {
-        namePattern: {
-          type: "string",
-          description:
-            "Optional substring pattern to filter stations (e.g., 'Timrå', 'Fjärryta', 'Uppsala'). Matches any part of the station name, case-insensitive.",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of stations to return (default: 100)",
-          minimum: 1,
-        },
-      },
-    },
+    inputSchema: zodToJsonSchema(ListWeatherStationsSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_weather_stations_near_location",
+    title: "Find Nearby Weather Stations",
     description:
       "Find weather measurement stations near a specific geographic location. " +
       "Returns stations within the specified radius, sorted by distance. " +
       "Coordinates must be in WGS84 format (latitude, longitude). " +
       "Example: weather stations near Skellefteå (latitude: 64.75, longitude: 20.95)",
-    inputSchema: {
-      type: "object",
-      properties: {
-        latitude: {
-          type: "number",
-          description: "Latitude in WGS84 decimal degrees (e.g., 64.75 for Skellefteå, valid range: -90 to 90)",
-        },
-        longitude: {
-          type: "number",
-          description: "Longitude in WGS84 decimal degrees (e.g., 20.95 for Skellefteå, valid range: -180 to 180)",
-        },
-        radiusKm: {
-          type: "number",
-          description: "Search radius in kilometers (default: 30, minimum: 0.1)",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of stations to return (default: 50)",
-          minimum: 1,
-        },
-      },
-      required: ["latitude", "longitude"],
-    },
+    inputSchema: zodToJsonSchema(GetWeatherStationsNearLocationSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_cameras",
+    title: "Get Traffic Cameras",
     description:
       "Get information about traffic cameras in Sweden with photo URLs. " +
       "Returns camera details including photo URLs, location, direction, county, and GPS coordinates. " +
       "Use the photo URLs to fetch current camera images. " +
       "Can be filtered by camera name pattern or by Swedish county number.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        namePattern: {
-          type: "string",
-          description: "Optional substring pattern to filter camera names (e.g., 'E4', 'Stockholm'). Matches any part of the name, case-insensitive.",
-        },
-        county: {
-          type: "number",
-          description: "Optional Swedish county number (1-25). Examples: 1=Stockholm, 14=Västra Götaland, 24=Västerbotten (Skellefteå area), 25=Norrbotten",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of cameras to return (default: 10)",
-          minimum: 1,
-        },
-      },
-    },
+    inputSchema: zodToJsonSchema(GetCamerasSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_cameras_near_location",
+    title: "Find Nearby Cameras",
     description:
       "Find traffic cameras near a specific geographic location. " +
       "Returns cameras within the specified radius, sorted by distance. " +
       "Coordinates must be in WGS84 format (latitude, longitude). " +
       "Example: cameras near Skellefteå (latitude: 64.75, longitude: 20.95)",
-    inputSchema: {
-      type: "object",
-      properties: {
-        latitude: {
-          type: "number",
-          description: "Latitude in WGS84 decimal degrees (e.g., 64.75 for Skellefteå, valid range: -90 to 90)",
-        },
-        longitude: {
-          type: "number",
-          description: "Longitude in WGS84 decimal degrees (e.g., 20.95 for Skellefteå, valid range: -180 to 180)",
-        },
-        radiusKm: {
-          type: "number",
-          description: "Search radius in kilometers (default: 30, minimum: 0.1)",
-        },
-        county: {
-          type: "number",
-          description: "Optional Swedish county number (1-25) to filter results by region before distance calculation",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of cameras to return (default: 50)",
-          minimum: 1,
-        },
-      },
-      required: ["latitude", "longitude"],
-    },
+    inputSchema: zodToJsonSchema(GetCamerasNearLocationSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_weather_observations",
+    title: "Get Weather History",
     description:
       "Get historical weather observations for a specific measurement point. " +
       "Returns time-series data of past weather conditions. " +
       "Useful for analyzing weather trends.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        measurepointId: {
-          type: "number",
-          description: "ID of the measurement point (get from list_weather_stations)",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of observations to return (default: 10)",
-          minimum: 1,
-        },
-      },
-      required: ["measurepointId"],
-    },
+    inputSchema: zodToJsonSchema(GetWeatherObservationsSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_traffic_situations",
+    title: "Get Traffic Incidents",
     description:
       "Get current traffic situations including accidents, roadwork, closures, and incidents in Sweden. " +
       "Returns active traffic disturbances with severity levels, locations, and time information. " +
       "Can be filtered by road number or county.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        roadNumber: {
-          type: "string",
-          description: "Optional road number (e.g., 'E4', '45', 'E20')",
-        },
-        county: {
-          type: "number",
-          description: "Optional county number (1=Stockholm, 14=Västra Götaland, etc.)",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of situations to return (default: 50)",
-          minimum: 1,
-        },
-      },
-    },
+    inputSchema: zodToJsonSchema(GetTrafficSituationsSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_traffic_flow",
+    title: "Get Traffic Flow",
     description:
       "Get real-time traffic flow data including vehicle counts and average speeds at measurement points. " +
       "Returns current traffic density and speed information from monitoring sites across Sweden.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        limit: {
-          type: "number",
-          description: "Maximum number of traffic flow measurements to return (default: 50)",
-          minimum: 1,
-        },
-      },
-    },
+    inputSchema: zodToJsonSchema(GetTrafficFlowSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_road_conditions",
+    title: "Get Road Conditions",
     description:
       "Get current road condition status including ice, snow, and water on road surfaces. " +
       "Returns location-specific information about road surface conditions and temperatures. " +
       "Can be filtered by road number.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        roadNumber: {
-          type: "string",
-          description: "Optional road number (e.g., 'E4', '45', 'E20') to filter",
-        },
-        limit: {
-          type: "number",
-          description: "Maximum number of road conditions to return (default: 50)",
-          minimum: 1,
-        },
-      },
-    },
+    inputSchema: zodToJsonSchema(GetRoadConditionsSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
   {
     name: "get_camera_image",
+    title: "Fetch Camera Image",
     description:
       "Fetch the actual image from a traffic camera. " +
       "Takes a photo URL (obtained from get_cameras tool) and returns the image as base64-encoded data. " +
       "Use this to retrieve the current traffic camera photo for viewing.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        photoUrl: {
-          type: "string",
-          description: "The photo URL from a camera (get this from get_cameras tool)",
-        },
-      },
-      required: ["photoUrl"],
-    },
+    inputSchema: zodToJsonSchema(GetCameraImageSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
 ];
 
