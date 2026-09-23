@@ -363,32 +363,26 @@ describe("XMLRequestBuilder", () => {
   });
 
   describe("buildSituationRequest", () => {
-    it("should build situation request without filters", () => {
+    it("should query Situation in the road.trafficinfo namespace with schema 1.6", () => {
+      // Regression: without the namespace the API rejects Situation ("ObjectType does not exist" / HTTP 400)
       const xml = builder.buildSituationRequest();
 
       expect(xml).toContain('objecttype="Situation"');
-      expect(xml).toContain('schemaversion="1.5"');
+      expect(xml).toContain('namespace="road.trafficinfo"');
+      expect(xml).toContain('schemaversion="1.6"');
       expect(xml).toContain('limit="50"');
     });
 
-    it("should NOT include road number filter in API request (client-side filtering)", () => {
-      const xml = builder.buildSituationRequest("E4");
-
-      // RoadNumber is not filterable at API level, so it should not be in the XML
-      expect(xml).not.toContain('EQ name="RoadNumber"');
+    it("should filter road number on Deviation.RoadNumberNumeric", () => {
+      // API stores road numbers as "E 4" / "Väg 45", so match on the numeric part
+      expect(builder.buildSituationRequest("E4")).toContain('EQ name="Deviation.RoadNumberNumeric" value="4"');
+      expect(builder.buildSituationRequest("Väg 45")).toContain('EQ name="Deviation.RoadNumberNumeric" value="45"');
     });
 
-    it("should build situation request with county filter", () => {
+    it("should filter county on Deviation.CountyNo", () => {
       const xml = builder.buildSituationRequest(undefined, 1);
 
-      expect(xml).toContain('EQ name="CountyNo" value="1"');
-    });
-
-    it("should build situation request with county filter only (road number is client-side)", () => {
-      const xml = builder.buildSituationRequest("45", 14);
-
-      expect(xml).not.toContain('EQ name="RoadNumber"');
-      expect(xml).toContain('EQ name="CountyNo" value="14"');
+      expect(xml).toContain('EQ name="Deviation.CountyNo" value="1"');
     });
 
     it("should always include Deleted=false filter", () => {
@@ -397,14 +391,11 @@ describe("XMLRequestBuilder", () => {
       expect(xml).toContain('EQ name="Deleted" value="false"');
     });
 
-    it("should include minimal situation fields (API returns all data anyway)", () => {
+    it("should include situation fields", () => {
       const xml = builder.buildSituationRequest();
 
       expect(xml).toContain("<INCLUDE>Id</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>Deleted</INCLUDE>");
       expect(xml).toContain("<INCLUDE>Deviation</INCLUDE>");
-      expect(xml).toContain("<INCLUDE>ModifiedTime</INCLUDE>");
-      // Minimal fields - API returns all data even with few includes
     });
 
     it("should respect custom limit parameter", () => {
@@ -418,6 +409,42 @@ describe("XMLRequestBuilder", () => {
 
       expect(xml).toContain("<AND>");
       expect(xml).toContain("</AND>");
+    });
+  });
+
+  describe("buildTrafficFlowRequest", () => {
+    it("should include measurement fields (INCLUDE restricts the API response)", () => {
+      const xml = builder.buildTrafficFlowRequest();
+
+      for (const field of [
+        "SiteId",
+        "MeasurementTime",
+        "VehicleFlowRate",
+        "AverageVehicleSpeed",
+        "VehicleType",
+        "SpecificLane",
+        "MeasurementSide",
+      ]) {
+        expect(xml).toContain(`<INCLUDE>${field}</INCLUDE>`);
+      }
+    });
+  });
+
+  describe("buildRoadConditionRequest", () => {
+    it("should include condition fields (INCLUDE restricts the API response)", () => {
+      const xml = builder.buildRoadConditionRequest();
+
+      for (const field of ["RoadNumber", "LocationText", "ConditionText", "ConditionInfo", "StartTime"]) {
+        expect(xml).toContain(`<INCLUDE>${field}</INCLUDE>`);
+      }
+    });
+
+    it("should filter road number on RoadNumberNumeric", () => {
+      // Regression: API stores "E 4", so EQ RoadNumber="E4" never matched
+      const xml = builder.buildRoadConditionRequest("E4");
+
+      expect(xml).toContain('EQ name="RoadNumberNumeric" value="4"');
+      expect(xml).not.toContain('EQ name="RoadNumber" value="E4"');
     });
   });
 });

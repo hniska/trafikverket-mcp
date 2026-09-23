@@ -461,4 +461,75 @@ describe("XMLResponseParser", () => {
       expect(infos[0].coordinates).toBe("65.5,22.2");
     });
   });
+
+  describe("transformToSituationInfo (schema 1.6)", () => {
+    it("should take coordinates and numeric road number from the deviation", () => {
+      const situation = {
+        Id: "sit-16",
+        Deviation: [
+          {
+            Header: "Vägarbete",
+            RoadNumber: "E 4",
+            RoadNumberNumeric: 4,
+            Geometry: { WGS84: "POINT (18.44 60.35)" },
+          },
+        ],
+      };
+
+      const infos = parser.transformToSituationInfo(situation);
+
+      expect(infos[0].coordinates).toBe("POINT (18.44 60.35)");
+      expect(infos[0].roadNumberNumeric).toBe(4);
+    });
+  });
+
+  describe("transformToRoadConditionInfo", () => {
+    it("should map condition text and info", () => {
+      const info = parser.transformToRoadConditionInfo({
+        Id: "4125",
+        RoadNumber: "E 4",
+        LocationText: "E 4 Sundsvall - Gnarp",
+        ConditionCode: 1,
+        ConditionText: "Normalt",
+        ConditionInfo: ["Torrt"],
+        StartTime: "2026-05-04T00:00:03.443+02:00",
+      });
+
+      expect(info.roadNumber).toBe("E 4");
+      expect(info.location).toBe("E 4 Sundsvall - Gnarp");
+      expect(info.condition).toBe("Normalt");
+      expect(info.conditionCode).toBe(1);
+      expect(info.conditionInfo).toEqual(["Torrt"]);
+      expect(info.startTime).toBe("2026-05-04T00:00:03.443+02:00");
+    });
+
+    it("should normalize a single ConditionInfo value to an array", () => {
+      const info = parser.transformToRoadConditionInfo({ Id: "1", ConditionInfo: "Is" as unknown as string[] });
+
+      expect(info.conditionInfo).toEqual(["Is"]);
+    });
+  });
+
+  describe("parseSituations - E-road numbers", () => {
+    it("should keep 'E4' as a string instead of parsing it as scientific notation", () => {
+      const xml = `<RESPONSE><RESULT><Situation><Deviation><RoadNumber>E4</RoadNumber><RoadNumberNumeric>4</RoadNumberNumeric></Deviation></Situation></RESULT></RESPONSE>`;
+
+      const [situation] = parser.parseSituations(xml);
+      const [info] = parser.transformToSituationInfo(situation);
+
+      expect(info.roadNumber).toBe("E4");
+      expect(info.roadNumberNumeric).toBe(4);
+    });
+  });
+
+  describe("transformToSituationInfo - header fallback", () => {
+    it("should fall back to MessageCode when Header is missing", () => {
+      const [info] = parser.transformToSituationInfo({
+        Id: "s",
+        Deviation: [{ MessageCode: "Beläggningsarbete", MessageType: "Vägarbete" }],
+      });
+
+      expect(info.header).toBe("Beläggningsarbete");
+    });
+  });
 });

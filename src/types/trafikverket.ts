@@ -209,7 +209,10 @@ export interface Deviation {
   SeverityCode?: number; // 1-5, where 5 is most severe
   LocationDescriptor?: string;
   IconId?: string;
-  RoadNumber?: string; // e.g., "Väg 274", "E4"
+  RoadNumber?: string; // e.g., "Väg 274", "E 4"
+  RoadNumberNumeric?: number; // e.g., 274, 4
+  CountyNo?: number | number[];
+  Geometry?: Geometry;
 }
 
 export interface SituationInfo {
@@ -219,6 +222,7 @@ export interface SituationInfo {
   type: string;
   severity?: number;
   roadNumber?: string;
+  roadNumberNumeric?: number;
   location?: string;
   startTime?: string;
   endTime?: string;
@@ -237,7 +241,7 @@ export interface TrafficFlow {
   VehicleFlowRate?: number; // vehicles per hour
   AverageVehicleSpeed?: number; // km/h
   VehicleType?: string;
-  SpecificLane?: number;
+  SpecificLane?: string; // e.g., "lane1"
   Deleted?: boolean;
   ModifiedTime?: string; // ISO datetime
 }
@@ -249,7 +253,7 @@ export interface TrafficFlowInfo {
   vehicleFlowRate?: number;
   averageSpeed?: number;
   vehicleType?: string;
-  lane?: number;
+  lane?: string;
   measurementSide?: string;
 }
 
@@ -259,14 +263,15 @@ export interface TrafficFlowInfo {
 
 export interface RoadCondition {
   Id?: string;
-  RoadNumber?: string;
+  RoadNumber?: string; // e.g., "E 4"
+  RoadNumberNumeric?: number;
   LocationText?: string;
-  StartContinuousLength?: number; // meters along road
-  EndContinuousLength?: number; // meters along road
-  Temp?: MeasureValue<number>; // Celsius
-  Surface?: SurfaceCondition;
-  Weather?: Weather;
-  Wind?: WindCondition[];
+  ConditionCode?: number; // 1=Normal, 2=Difficult, 3=Very difficult, 4=Ice/snow
+  ConditionText?: string; // e.g., "Normalt"
+  ConditionInfo?: string[]; // e.g., ["Torrt"]
+  StartTime?: string; // ISO datetime
+  EndTime?: string; // ISO datetime
+  CountyNo?: number | number[];
   Deleted?: boolean;
   ModifiedTime?: string; // ISO datetime
 }
@@ -275,22 +280,11 @@ export interface RoadConditionInfo {
   id: string;
   roadNumber?: string;
   location?: string;
-  startLength?: number;
-  endLength?: number;
-  temperature?: number;
-  surface?: {
-    ice?: boolean;
-    iceDepth?: number;
-    snow?: boolean;
-    snowDepth?: number;
-    water?: boolean;
-    waterDepth?: number;
-  };
-  precipitation?: string;
-  wind?: {
-    speed?: number;
-    direction?: number;
-  };
+  condition?: string;
+  conditionCode?: number;
+  conditionInfo?: string[];
+  startTime?: string;
+  endTime?: string;
 }
 
 // ============================================================================

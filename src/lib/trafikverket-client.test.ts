@@ -994,4 +994,55 @@ describe("TrafikverketClient", () => {
       expect((stations[0] as any).distance).toBeLessThan(1);
     });
   });
+
+  describe("getTrafficSituations", () => {
+    it("should match road number 'E4' against API format 'E 4' and drop other roads' deviations", async () => {
+      const client = new TrafikverketClient({ apiKey: "test-key" });
+      const mockXmlResponse = `<?xml version="1.0" encoding="UTF-8"?>
+        <RESPONSE>
+          <RESULT>
+            <Situation>
+              <Id>sit-1</Id>
+              <Deviation>
+                <Header>Vägarbete</Header>
+                <RoadNumber>E 4</RoadNumber>
+                <RoadNumberNumeric>4</RoadNumberNumeric>
+              </Deviation>
+              <Deviation>
+                <Header>Annan väg</Header>
+                <RoadNumber>Väg 45</RoadNumber>
+                <RoadNumberNumeric>45</RoadNumberNumeric>
+              </Deviation>
+            </Situation>
+          </RESULT>
+        </RESPONSE>`;
+
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => mockXmlResponse,
+      });
+
+      const situations = await client.getTrafficSituations("E4");
+
+      expect(situations).toHaveLength(1);
+      expect(situations[0].header).toBe("Vägarbete");
+    });
+  });
+
+  describe("getTrafficSituations - limit", () => {
+    it("should cap flattened deviations at the requested limit", async () => {
+      const client = new TrafikverketClient({ apiKey: "test-key" });
+      const dev = "<Deviation><Header>X</Header></Deviation>";
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => `<RESPONSE><RESULT><Situation><Id>a</Id>${dev}${dev}${dev}</Situation></RESULT></RESPONSE>`,
+      });
+
+      const situations = await client.getTrafficSituations(undefined, undefined, 2);
+
+      expect(situations).toHaveLength(2);
+    });
+  });
 });

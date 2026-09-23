@@ -63,8 +63,18 @@ export class OrFilter implements Filter {
   }
 }
 
+/**
+ * Extract the numeric part of a road number ("E4", "E 4", "Väg 45" -> 4, 4, 45).
+ * The API formats road numbers as "E 4" / "Väg 45", so filters match on the numeric field.
+ */
+export function parseRoadNumber(roadNumber: string): number | undefined {
+  const match = roadNumber.match(/\d+/);
+  return match ? Number(match[0]) : undefined;
+}
+
 export interface QueryOptions {
   objectType: string;
+  namespace?: string;
   schemaVersion: string;
   fields: string[];
   filters?: Filter[];
@@ -79,9 +89,13 @@ export class XMLRequestBuilder {
    * Build a complete XML request for the Trafikverket API
    */
   buildRequest(options: QueryOptions): string {
-    const { objectType, schemaVersion, fields, filters, limit, orderBy } = options;
+    const { objectType, namespace, schemaVersion, fields, filters, limit, orderBy } = options;
 
-    let query = `  <QUERY objecttype="${objectType}" schemaversion="${schemaVersion}"`;
+    let query = `  <QUERY objecttype="${objectType}"`;
+    if (namespace) {
+      query += ` namespace="${namespace}"`;
+    }
+    query += ` schemaversion="${schemaVersion}"`;
     if (limit) {
       query += ` limit="${limit}"`;
     }
@@ -268,39 +282,42 @@ export class XMLRequestBuilder {
   }
 
   /**
+   * Build filter for a road number, matching on the numeric field when possible
+   */
+  private roadNumberFilter(roadNumber: string, prefix = ""): Filter {
+    const numeric = parseRoadNumber(roadNumber);
+    return numeric !== undefined
+      ? new FieldFilter(FilterOperation.EQUAL, `${prefix}RoadNumberNumeric`, numeric)
+      : new FieldFilter(FilterOperation.EQUAL, `${prefix}RoadNumber`, roadNumber);
+  }
+
+  /**
    * Build request for Traffic Situations (incidents, closures, accidents)
-   * @param roadNumber - Road number filter (applied client-side, not in API request)
-   * @param county - County number filter (applied in API request)
+   * @param roadNumber - Road number filter (matches any deviation on that road)
+   * @param county - County number filter
    * @param limit - Maximum number of results
    */
-  buildSituationRequest(
-    _roadNumber?: string, // Prefix with _ to indicate intentionally unused (client-side filtering)
-    county?: number,
-    limit = 50,
-  ): string {
-    const fields = [
-      "Id",
-      "Deleted",
-      "Deviation",
-      "ModifiedTime",
-    ];
+  buildSituationRequest(roadNumber?: string, county?: number, limit = 50): string {
+    const fields = ["Id", "Deleted", "Deviation", "ModifiedTime"];
 
     const filters: Filter[] = [];
 
     // Only get active situations (not deleted)
     filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
 
-    // Note: roadNumber parameter is kept for API compatibility but not used here
-    // RoadNumber is not a top-level field in Situation, it's in Deviation
-    // So we can't filter on it at the API level - must do client-side filtering
+    // Road and county live on each Deviation, not on the Situation itself
+    if (roadNumber) {
+      filters.push(this.roadNumberFilter(roadNumber, "Deviation."));
+    }
 
     if (county !== undefined) {
-      filters.push(new FieldFilter(FilterOperation.EQUAL, "CountyNo", county));
+      filters.push(new FieldFilter(FilterOperation.EQUAL, "Deviation.CountyNo", county));
     }
 
     return this.buildRequest({
       objectType: "Situation",
-      schemaVersion: "1.5",
+      namespace: "road.trafficinfo",
+      schemaVersion: "1.6",
       fields,
       filters,
       limit,
@@ -311,9 +328,17 @@ export class XMLRequestBuilder {
    * Build request for Traffic Flow (vehicle counts and speeds)
    */
   buildTrafficFlowRequest(limit = 50): string {
-    // Use minimal fields - API returns all data anyway
+    // INCLUDE restricts the response, so every displayed field must be listed
     const fields = [
       "SiteId",
+      "MeasurementTime",
+      "VehicleFlowRate",
+      "AverageVehicleSpeed",
+      "VehicleType",
+      "SpecificLane",
+      "MeasurementSide",
+      "CountyNo",
+      "Geometry.WGS84",
       "Deleted",
       "ModifiedTime",
     ];
@@ -336,9 +361,17 @@ export class XMLRequestBuilder {
    * Build request for Road Condition (ice, snow, water status)
    */
   buildRoadConditionRequest(roadNumber?: string, limit = 50): string {
-    // Use minimal fields - API returns all data anyway
+    // INCLUDE restricts the response, so every displayed field must be listed
     const fields = [
       "Id",
+      "RoadNumber",
+      "LocationText",
+      "ConditionCode",
+      "ConditionText",
+      "ConditionInfo",
+      "StartTime",
+      "EndTime",
+      "CountyNo",
       "Deleted",
       "ModifiedTime",
     ];
@@ -349,7 +382,7 @@ export class XMLRequestBuilder {
     filters.push(new FieldFilter(FilterOperation.EQUAL, "Deleted", false));
 
     if (roadNumber) {
-      filters.push(new FieldFilter(FilterOperation.EQUAL, "RoadNumber", roadNumber));
+      filters.push(this.roadNumberFilter(roadNumber));
     }
 
     return this.buildRequest({

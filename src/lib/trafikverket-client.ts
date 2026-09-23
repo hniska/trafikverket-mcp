@@ -3,7 +3,7 @@
  * Handles HTTP communication with the Trafikverket API
  */
 
-import { XMLRequestBuilder } from "./xml-builder.js";
+import { XMLRequestBuilder, parseRoadNumber } from "./xml-builder.js";
 import { XMLResponseParser, TrafikverketAPIError } from "./xml-parser.js";
 import type { WeatherStationInfo, CameraInfo, SituationInfo, TrafficFlowInfo, RoadConditionInfo } from "../types/trafikverket.js";
 
@@ -261,7 +261,6 @@ export class TrafikverketClient {
     county?: number,
     limit = 50,
   ): Promise<SituationInfo[]> {
-    // Note: RoadNumber filtering must be done client-side as it's not a filterable field
     const xmlRequest = this.xmlBuilder.buildSituationRequest(roadNumber, county, limit);
     const xmlResponse = await this.makeRequest(xmlRequest);
     const situations = this.xmlParser.parseSituations(xmlResponse);
@@ -271,12 +270,16 @@ export class TrafikverketClient {
       this.xmlParser.transformToSituationInfo(s)
     );
 
-    // Apply client-side road number filter if specified
+    // The API returns whole situations; keep only the deviations on the requested road
     if (roadNumber) {
-      results = results.filter(s => s.roadNumber === roadNumber);
+      const numeric = parseRoadNumber(roadNumber);
+      results = results.filter((s) =>
+        numeric !== undefined ? s.roadNumberNumeric === numeric : s.roadNumber === roadNumber,
+      );
     }
 
-    return results;
+    // limit applies to situations in the API; cap the flattened deviations too
+    return results.slice(0, limit);
   }
 
   /**

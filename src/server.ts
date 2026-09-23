@@ -91,7 +91,7 @@ const GetWeatherObservationsSchema = z.object({
   measurepointId: z
     .number()
     .int()
-    .positive()
+    .min(1)
     .describe("ID of the measurement point to get observations for"),
   limit: z
     .number()
@@ -202,7 +202,7 @@ function formatCameraInfo(camera: { distance?: number } & Awaited<ReturnType<typ
 }
 
 // Tool definitions - using zodToJsonSchema to eliminate duplication
-const TOOLS: Tool[] = [
+export const TOOLS: Tool[] = [
   {
     name: "get_weather_station",
     title: "Get Weather Station",
@@ -281,8 +281,8 @@ const TOOLS: Tool[] = [
     name: "get_road_conditions",
     title: "Get Road Conditions",
     description:
-      "Get current road condition status including ice, snow, and water on road surfaces. " +
-      "Returns location-specific information about road surface conditions and temperatures. " +
+      "Get current road condition status (e.g. dry, wet, ice, snow) per road stretch. " +
+      "Returns location-specific information about driving conditions. Trafikverket mainly reports these during winter. " +
       "Can be filtered by road number.",
     inputSchema: zodToJsonSchema(GetRoadConditionsSchema, { target: "openApi3" }) as Tool["inputSchema"],
   },
@@ -644,23 +644,11 @@ export async function startServer(transport: StdioServerTransport) {
           for (const c of conditions) {
             lines.push(`Road: ${c.roadNumber || "Unknown"}`);
             if (c.location) lines.push(`  Location: ${c.location}`);
-            if (c.temperature !== undefined) lines.push(`  Temperature: ${c.temperature.toFixed(1)}°C`);
-
-            const surface = c.surface;
-            if (surface) {
-              if (surface.ice !== undefined) {
-                lines.push(`  Ice: ${surface.ice ? "Yes" : "No"}${surface.iceDepth !== undefined ? ` (${surface.iceDepth.toFixed(1)} mm)` : ""}`);
-              }
-              if (surface.snow !== undefined) {
-                lines.push(`  Snow: ${surface.snow ? "Yes" : "No"}${surface.snowDepth !== undefined ? ` (${surface.snowDepth.toFixed(1)} mm)` : ""}`);
-              }
-              if (surface.water !== undefined) {
-                lines.push(`  Water: ${surface.water ? "Yes" : "No"}${surface.waterDepth !== undefined ? ` (${surface.waterDepth.toFixed(1)} mm)` : ""}`);
-              }
+            if (c.condition) {
+              const details = c.conditionInfo?.length ? ` (${c.conditionInfo.join(", ")})` : "";
+              lines.push(`  Condition: ${c.condition}${details}`);
             }
-
-            if (c.precipitation) lines.push(`  Precipitation: ${c.precipitation}`);
-            if (c.wind?.speed !== undefined) lines.push(`  Wind Speed: ${c.wind.speed.toFixed(1)} m/s`);
+            if (c.startTime) lines.push(`  Since: ${c.startTime}`);
             lines.push("");
           }
 

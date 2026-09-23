@@ -39,6 +39,8 @@ export class XMLResponseParser {
       textNodeName: "#text",
       parseAttributeValue: true,
       trimValues: true,
+      // Road numbers like "E4" would otherwise be parsed as scientific notation (NaN)
+      numberParseOptions: { hex: false, leadingZeros: true, eNotation: false },
     });
   }
 
@@ -262,15 +264,16 @@ export class XMLResponseParser {
     // Each deviation becomes a separate SituationInfo
     return deviations.map((dev) => ({
       id: situation.Id || "",
-      header: dev.Header || "No information",
+      header: dev.Header || dev.MessageCode || dev.MessageType || "No information",
       message: dev.Message,
       type: dev.MessageType || "Annat",
       severity: dev.SeverityCode,
       roadNumber: dev.RoadNumber,
+      roadNumberNumeric: dev.RoadNumberNumeric,
       location: dev.LocationDescriptor,
       startTime: dev.StartTime,
       endTime: dev.EndTime,
-      coordinates: situation.Geometry?.WGS84,
+      coordinates: dev.Geometry?.WGS84 ?? situation.Geometry?.WGS84,
     }));
   }
 
@@ -332,31 +335,16 @@ export class XMLResponseParser {
    * Transform RoadCondition to simplified RoadConditionInfo
    */
   transformToRoadConditionInfo(condition: RoadCondition): RoadConditionInfo {
+    const info = condition.ConditionInfo;
     return {
-      id: condition.Id || "",
+      id: String(condition.Id ?? ""),
       roadNumber: condition.RoadNumber,
       location: condition.LocationText,
-      startLength: condition.StartContinuousLength,
-      endLength: condition.EndContinuousLength,
-      temperature: condition.Temp?.Value,
-      surface: condition.Surface
-        ? {
-            ice: condition.Surface.Ice,
-            iceDepth: condition.Surface.IceDepth?.Value,
-            snow: condition.Surface.Snow,
-            snowDepth: condition.Surface.SnowDepth?.Solid?.Value,
-            water: condition.Surface.Water,
-            waterDepth: condition.Surface.WaterDepth?.Value,
-          }
-        : undefined,
-      precipitation: condition.Weather?.Precipitation,
-      wind:
-        condition.Wind && condition.Wind.length > 0
-          ? {
-              speed: condition.Wind[0].Speed?.Value,
-              direction: condition.Wind[0].Direction?.Value,
-            }
-          : undefined,
+      condition: condition.ConditionText,
+      conditionCode: condition.ConditionCode,
+      conditionInfo: Array.isArray(info) ? info : info ? [info] : undefined,
+      startTime: condition.StartTime,
+      endTime: condition.EndTime,
     };
   }
 
