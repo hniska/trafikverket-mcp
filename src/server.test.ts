@@ -3,7 +3,7 @@ import { z } from "zod";
 
 // Mock the MCP SDK
 vi.mock("@modelcontextprotocol/sdk/server/index.js", () => ({
-  Server: vi.fn().mockImplementation((info, capabilities) => ({
+  Server: vi.fn().mockImplementation(() => ({
     setRequestHandler: vi.fn(),
     connect: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
