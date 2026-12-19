@@ -3,5 +3,6 @@ node_modules/
 .wrangler/
 dist/
 *.log
-.DS_Store.envrc
+.DS_Store
 .envrc
+mise.local.toml
